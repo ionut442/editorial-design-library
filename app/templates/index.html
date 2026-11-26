@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Persistence check · Editorial Design Library{% endblock %}
+{% block title %}Explore · Editorial Design Library{% endblock %}
 
 {% block header_actions %}
 <form method="post" action="/logout" class="inline-form">
@@ -9,99 +9,50 @@
 {% endblock %}
 
 {% block content %}
-<h1>M0 persistence check</h1>
+<h1>Explore</h1>
 <p class="lede">
-  Write a record and upload an AVIF, then restart and redeploy the app. The token,
-  timestamp and image checksum below must be identical afterwards.
+  {{ stats["stories"] }} story{{ "" if stats["stories"] == 1 else "s" }}
+  &middot; {{ stats["spreads"] }} spread{{ "" if stats["spreads"] == 1 else "s" }}
+  &middot; {{ stats["image_bytes"] | filesize }} of images
 </p>
 
 {% if session_secret_is_ephemeral %}
 <p class="notice notice-warn" role="status">
-  SESSION_SECRET is not set. Sessions end on restart; set it before the gate test.
+  SESSION_SECRET is not set, so sessions end when the server restarts.
+</p>
+{% endif %}
+{% if data_dir_inside_repo %}
+<p class="notice notice-warn" role="status">
+  DATA_DIR is inside the code directory. Keep it outside before storing real content.
 </p>
 {% endif %}
 
-<section class="panel">
-  <h2>Storage</h2>
-  <dl class="facts">
-    <div><dt>Data directory</dt><dd><code>{{ data_dir }}</code></dd></div>
-    <div><dt>Database</dt><dd>
-      {% for name, size in database_files.items() %}
-      <code>{{ name }}</code> {{ size | filesize }}{% if not loop.last %} &middot; {% endif %}
-      {% endfor %}
-    </dd></div>
-    <div><dt>Media</dt><dd>{{ assets | length }} file(s), {{ asset_bytes | filesize }}</dd></div>
-    <div><dt>Disk free</dt><dd>{{ disk_free | filesize }} of {{ disk_total | filesize }}</dd></div>
-    <div><dt>Upload limit</dt><dd>{{ max_upload_bytes | filesize }}</dd></div>
-  </dl>
-  {% if data_dir_inside_repo %}
-  <p class="notice notice-warn" role="status">
-    DATA_DIR is inside the code directory. Confirm it survives a deploy before
-    trusting it with real content.
+{% if stories %}
+<ul class="gallery">
+  {% for story in stories %}
+  <li class="card">
+    <a class="card-link" href="/item/{{ story['id'] }}">
+      {% if story["first_spread_id"] %}
+      <img
+        src="/files/{{ story['id'] }}/{{ story['first_spread_id'] }}"
+        alt="First spread of {{ story['title'] }}"
+        width="{{ story['width'] }}"
+        height="{{ story['height'] }}"
+        loading="lazy">
+      {% endif %}
+      <span class="card-count">{{ story["spread_count"] }} spread{{ "" if story["spread_count"] == 1 else "s" }}</span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty">
+  <h2>The library is empty</h2>
+  <p class="muted">
+    Upload a finished story with the push client. The app needs no restart for new
+    content to appear here.
   </p>
-  {% endif %}
-</section>
-
-<section class="panel">
-  <h2>Database record</h2>
-  {% if probe %}
-  <dl class="facts">
-    <div><dt>Token</dt><dd><code class="token">{{ probe["token"] }}</code></dd></div>
-    <div><dt>Written at</dt><dd><code>{{ probe["written_at"] }}</code></dd></div>
-    <div><dt>Written by</dt><dd><code>v{{ probe["app_version"] }}</code></dd></div>
-  </dl>
-  {% else %}
-  <p class="muted">No record yet. Write one, then restart and redeploy.</p>
-  {% endif %}
-  {% if diagnostics_enabled %}
-  <form method="post" action="/_diag/probe" class="inline-form">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <button type="submit" class="button">{{ "Rewrite record" if probe else "Write record" }}</button>
-  </form>
-  {% endif %}
-</section>
-
-<section class="panel">
-  <h2>AVIF asset</h2>
-  <p class="muted">Stored on the same volume, served only to a signed-in session.</p>
-  {% if diagnostics_enabled %}
-  <form method="post" action="/_diag/upload" enctype="multipart/form-data" class="stack">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label class="field">
-      <span>AVIF file</span>
-      <input type="file" name="image" accept=".avif,image/avif" required>
-    </label>
-    <button type="submit" class="button">Upload</button>
-  </form>
-  {% else %}
-  <p class="muted">Diagnostics are disabled.</p>
-  {% endif %}
-
-  {% if assets %}
-  <ul class="asset-grid">
-    {% for asset in assets %}
-    <li class="asset">
-      <img src="/_diag/files/{{ asset['id'] }}" alt="Uploaded AVIF test spread {{ asset['id'] }}" loading="lazy" width="360" height="240">
-      <dl class="facts facts-compact">
-        <div><dt>ID</dt><dd>{{ asset["id"] }}</dd></div>
-        <div><dt>Size</dt><dd>{{ asset["size_bytes"] | filesize }}</dd></div>
-        <div><dt>SHA-256</dt><dd><code class="token">{{ asset["sha256"] }}</code></dd></div>
-        <div><dt>Stored</dt><dd><code>{{ asset["created_at"] }}</code></dd></div>
-      </dl>
-    </li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-</section>
-
-<section class="panel">
-  <h2>Environment</h2>
-  <table class="table">
-    <tbody>
-      {% for key, value in environment %}
-      <tr><th scope="row">{{ key }}</th><td><code>{{ value }}</code></td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</section>
+  <pre class="command"><code>python tools/push.py --story path/to/story_dir</code></pre>
+</div>
+{% endif %}
 {% endblock %}

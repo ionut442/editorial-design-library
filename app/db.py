@@ -1,43 +1,29 @@
-"""SQLite access for the M0 scaffold.
+"""SQLite access, connections and forward-only migrations.
 
-The schema here is deliberately minimal: it exists to prove that a database on
-the persistent volume survives a restart and a redeploy. The real library schema
-(DEVELOPMENT_PLAN.md section 3.3) replaces these tables in M1.
+The schema lives in `migrations/*.sql`. A database records every applied
+migration in `schema_migrations`; a database written by a newer application
+version is refused rather than silently used with a mismatched schema.
 """
 
 from __future__ import annotations
 
 import contextlib
+import logging
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
+from app.config import REPO_ROOT
+
+logger = logging.getLogger("edl.db")
+
 SCHEMA_VERSION = 1
+MIGRATIONS_DIR = REPO_ROOT / "migrations"
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS schema_meta (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    version INTEGER NOT NULL,
-    applied_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS persistence_probe (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    token TEXT NOT NULL,
-    written_at TEXT NOT NULL,
-    app_version TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS diagnostic_assets (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    storage_name TEXT NOT NULL UNIQUE,
-    sha256 TEXT NOT NULL,
-    size_bytes INTEGER NOT NULL,
-    content_type TEXT NOT NULL,
-    created_at TEXT NOT NULL
-);
-"""
+# Tables created by the M0 scaffold. They held throwaway test data only, so a
+# legacy database is migrated by dropping them and starting at migration 001.
+LEGACY_SCAFFOLD_TABLES = ("persistence_probe", "diagnostic_assets", "schema_meta")
 
 
 def utc_now() -> str:
@@ -80,87 +66,76 @@ def transaction(connection: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
         connection.execute("COMMIT")
 
 
-def initialise(database_path: Path) -> None:
-    """Create the schema if needed and refuse a database from another version."""
-    with open_db(database_path) as connection:
-        connection.executescript(SCHEMA)
+def _table_names(connection: sqlite3.Connection) -> set[str]:
+    return {
+        row["name"]
+        for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        )
+    }
+
+
+def _drop_legacy_scaffold(connection: sqlite3.Connection, tables: set[str]) -> None:
+    """Remove the M0 scaffold's throwaway tables before the library schema."""
+    legacy = {"persistence_probe", "diagnostic_assets"} & tables
+    old_meta = "schema_meta" in tables and "stories" not in tables
+    if not legacy and not old_meta:
+        return
+    for name in LEGACY_SCAFFOLD_TABLES:
+        connection.execute(f"DROP TABLE IF EXISTS {name}")
+    logger.warning(
+        "Dropped the M0 scaffold tables (%s); they held test data only. "
+        "The library schema is applied from migration 001.",
+        ", ".join(sorted(legacy)) or "schema_meta",
+    )
+
+
+def _apply_migrations(connection: sqlite3.Connection) -> None:
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS schema_migrations (
+            version INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            applied_at TEXT NOT NULL
+        )
+        """
+    )
+    applied = {
+        row["version"]
+        for row in connection.execute("SELECT version FROM schema_migrations")
+    }
+
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
+        try:
+            version = int(path.name.split("_", 1)[0])
+        except ValueError as exc:
+            raise RuntimeError(f"Migration file {path.name} has no version prefix") from exc
+        if version in applied:
+            continue
+        connection.executescript(path.read_text(encoding="utf-8"))
         with transaction(connection):
             connection.execute(
-                "INSERT OR IGNORE INTO schema_meta (id, version, applied_at) VALUES (1, ?, ?)",
-                (SCHEMA_VERSION, utc_now()),
+                "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+                (version, path.name, utc_now()),
             )
-            row = connection.execute(
-                "SELECT version FROM schema_meta WHERE id = 1"
-            ).fetchone()
-            if row is not None and row["version"] != SCHEMA_VERSION:
-                raise RuntimeError(
-                    f"Database schema version {row['version']} does not match the "
-                    f"application's version {SCHEMA_VERSION}."
-                )
+        logger.info("Applied migration %s", path.name)
 
-
-def read_probe(connection: sqlite3.Connection) -> sqlite3.Row | None:
-    return connection.execute(
-        "SELECT token, written_at, app_version FROM persistence_probe WHERE id = 1"
-    ).fetchone()
-
-
-def write_probe(connection: sqlite3.Connection, token: str, app_version: str) -> sqlite3.Row:
-    with transaction(connection):
-        connection.execute(
-            """
-            INSERT INTO persistence_probe (id, token, written_at, app_version)
-            VALUES (1, ?, ?, ?)
-            ON CONFLICT(id) DO UPDATE SET
-                token = excluded.token,
-                written_at = excluded.written_at,
-                app_version = excluded.app_version
-            """,
-            (token, utc_now(), app_version),
+    newest = connection.execute(
+        "SELECT COALESCE(MAX(version), 0) AS version FROM schema_migrations"
+    ).fetchone()["version"]
+    if newest > SCHEMA_VERSION:
+        raise RuntimeError(
+            f"Database schema version {newest} is newer than this application's "
+            f"version {SCHEMA_VERSION}. Deploy the matching application version."
         )
-    row = read_probe(connection)
-    assert row is not None  # written in the transaction above
-    return row
 
 
-def insert_asset(
-    connection: sqlite3.Connection,
-    *,
-    storage_name: str,
-    sha256: str,
-    size_bytes: int,
-    content_type: str,
-) -> int:
-    with transaction(connection):
-        cursor = connection.execute(
-            """
-            INSERT INTO diagnostic_assets (storage_name, sha256, size_bytes, content_type, created_at)
-            VALUES (?, ?, ?, ?, ?)
-            """,
-            (storage_name, sha256, size_bytes, content_type, utc_now()),
-        )
-        return int(cursor.lastrowid or 0)
-
-
-def list_assets(connection: sqlite3.Connection) -> list[sqlite3.Row]:
-    return connection.execute(
-        """
-        SELECT id, storage_name, sha256, size_bytes, created_at
-        FROM diagnostic_assets
-        ORDER BY id DESC
-        """
-    ).fetchall()
-
-
-def get_asset(connection: sqlite3.Connection, asset_id: int) -> sqlite3.Row | None:
-    return connection.execute(
-        """
-        SELECT id, storage_name, sha256, size_bytes, content_type
-        FROM diagnostic_assets
-        WHERE id = ?
-        """,
-        (asset_id,),
-    ).fetchone()
+def initialise(database_path: Path) -> None:
+    """Apply pending migrations to the database, creating it when absent."""
+    with open_db(database_path) as connection:
+        tables = _table_names(connection)
+        _drop_legacy_scaffold(connection, tables)
+        _apply_migrations(connection)
 
 
 def ping(database_path: Path) -> bool:

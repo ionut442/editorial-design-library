@@ -1,9 +1,10 @@
 """Environment-driven configuration.
 
 Every value has a documented default except the credentials: the app refuses to
-start without a password and, outside local development, without a session
-secret. Failing at startup is intentional -- a deploy with a missing secret must
-not serve requests with a silently rotating session key.
+start without a website password and an ingestion token and, outside local
+development, without a session secret. Failing at startup is intentional -- a
+deploy with a missing secret must not serve requests with a silently rotating
+session key or an unauthenticated ingestion API.
 """
 
 from __future__ import annotations
@@ -20,6 +21,9 @@ APP_ROOT = Path(__file__).resolve().parent
 REPO_ROOT = APP_ROOT.parent
 DEFAULT_DATA_DIR = REPO_ROOT / "data"
 DEFAULT_MAX_UPLOAD_BYTES = 8 * 1024 * 1024
+DEFAULT_MAX_STORY_BYTES = 64 * 1024 * 1024
+DEFAULT_MAX_SPREADS = 200
+DEFAULT_MAX_IMAGE_PIXELS = 40_000_000
 LOCAL_ENVIRONMENTS = {"development", "dev", "local", "test"}
 
 
@@ -42,6 +46,19 @@ def _flag(env: Mapping[str, str], name: str, default: bool) -> bool:
     return raw.lower() in {"1", "true", "yes", "on"}
 
 
+def _integer(
+    env: Mapping[str, str], name: str, default: int, *, minimum: int = 1
+) -> int:
+    raw = _read(env, name)
+    try:
+        value = int(raw) if raw is not None else default
+    except ValueError as exc:
+        raise ConfigError(f"{name} must be an integer.") from exc
+    if value < minimum:
+        raise ConfigError(f"{name} must be at least {minimum}.")
+    return value
+
+
 @dataclass(frozen=True)
 class Settings:
     """Resolved application configuration."""
@@ -52,15 +69,19 @@ class Settings:
     password_hash: str
     session_secret: str
     session_secret_is_ephemeral: bool
+    ingest_token: str
     secure_cookies: bool
     app_env: str
-    diagnostics_enabled: bool
     max_upload_bytes: int
+    max_story_bytes: int
+    max_spreads: int
+    max_image_pixels: int
     app_version: str = APP_VERSION
 
     def ensure_directories(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         (self.media_dir / "assets").mkdir(parents=True, exist_ok=True)
+        (self.media_dir / "staging").mkdir(parents=True, exist_ok=True)
 
     @property
     def data_dir_inside_repo(self) -> bool:
@@ -117,13 +138,14 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
             )
         session_secret = secrets.token_urlsafe(32)
 
-    raw_limit = _read(env, "MAX_UPLOAD_BYTES")
-    try:
-        max_upload_bytes = int(raw_limit) if raw_limit is not None else DEFAULT_MAX_UPLOAD_BYTES
-    except ValueError as exc:
-        raise ConfigError("MAX_UPLOAD_BYTES must be an integer number of bytes.") from exc
-    if max_upload_bytes <= 0:
-        raise ConfigError("MAX_UPLOAD_BYTES must be greater than zero.")
+    ingest_token = _read(env, "INGEST_TOKEN")
+    if ingest_token is None:
+        raise ConfigError(
+            "Set INGEST_TOKEN, the bearer token used by the upload client. "
+            'Generate one with: python -c "import secrets; print(secrets.token_urlsafe(32))"'
+        )
+    if len(ingest_token) < 16:
+        raise ConfigError("INGEST_TOKEN must be at least 16 characters long.")
 
     return Settings(
         data_dir=data_dir,
@@ -132,8 +154,13 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         password_hash=password_hash,
         session_secret=session_secret,
         session_secret_is_ephemeral=ephemeral,
+        ingest_token=ingest_token,
         secure_cookies=_flag(env, "SECURE_COOKIES", default=not is_local),
         app_env=app_env,
-        diagnostics_enabled=_flag(env, "ENABLE_DIAGNOSTICS", default=True),
-        max_upload_bytes=max_upload_bytes,
+        max_upload_bytes=_integer(env, "MAX_UPLOAD_BYTES", DEFAULT_MAX_UPLOAD_BYTES),
+        max_story_bytes=_integer(env, "MAX_STORY_BYTES", DEFAULT_MAX_STORY_BYTES),
+        max_spreads=_integer(env, "MAX_SPREADS", DEFAULT_MAX_SPREADS),
+        max_image_pixels=_integer(
+            env, "MAX_IMAGE_PIXELS", DEFAULT_MAX_IMAGE_PIXELS, minimum=1
+        ),
     )

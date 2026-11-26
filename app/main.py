@@ -1,39 +1,34 @@
 """FastAPI application for the Editorial Design Library.
 
-M0 scope only: a protected, minimal application that proves the database and
-image files survive a restart and a redeploy on the target host.
+Local-first build: a private library of ingested stories, with a bearer-token
+ingestion API and a provisional gallery. Explore search, collections and the
+approved design system are later milestones (see DEVELOPMENT_PLAN.md).
 """
 
 from __future__ import annotations
 
+import json
 import logging
-import os
-import platform
 import shutil
 from contextlib import asynccontextmanager
-from pathlib import Path
+from typing import Any
 
-from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from app import APP_VERSION, auth, db, diagnostics
+from app import APP_VERSION, auth, db
 from app.config import APP_ROOT, Settings, load_settings
+from app.repositories import stories as story_repo
+from app.routes import ingestion_api
+from app.services.storage import Storage, StorageError
 
 logger = logging.getLogger("edl")
 
 SESSION_MAX_AGE = 60 * 60 * 24 * 30  # 30 days
-ENVIRONMENT_KEYS = (
-    "ALTARE",
-    "ALTARE_ENV",
-    "ALTARE_DEPLOY",
-    "ALTARE_GIT_REPO",
-    "ALTARE_GIT_BRANCH",
-    "ALTARE_GIT_COMMIT_SHA",
-    "ALTARE_URL",
-)
+REQUEST_OVERHEAD_BYTES = 1024 * 1024
 
 templates = Jinja2Templates(directory=str(APP_ROOT / "templates"))
 
@@ -47,43 +42,65 @@ def human_bytes(value: int | None) -> str:
     return f"{size:.1f} TB"
 
 
+def page_label(pages: list[int]) -> str:
+    """A short source-page label such as `pp. 12-13`, empty when unknown."""
+    if len(pages) == 2:
+        return f"pp. {pages[0]}-{pages[1]}"
+    if len(pages) == 1:
+        return f"p. {pages[0]}"
+    if len(pages) > 2:
+        return "pp. " + ", ".join(str(page) for page in pages)
+    return ""
+
+
 templates.env.filters["filesize"] = human_bytes
+templates.env.filters["page_label"] = page_label
 templates.env.globals["app_version"] = APP_VERSION
 
 
-def _environment_rows() -> list[tuple[str, str]]:
-    rows = [
-        ("APP_ENV", os.environ.get("APP_ENV") or "(not set)"),
-        ("Python", platform.python_version()),
-        ("Platform", platform.platform()),
-    ]
-    for key in ENVIRONMENT_KEYS:
-        rows.append((key, os.environ.get(key) or "--"))
-    return rows
-
-
-def _index_context(request: Request) -> dict[str, object]:
+def _index_context(request: Request) -> dict[str, Any]:
     settings: Settings = request.app.state.settings
     with db.open_db(settings.database_path) as connection:
-        probe = db.read_probe(connection)
-        assets = db.list_assets(connection)
+        cards = story_repo.list_cards(connection)
+        stats = story_repo.library_stats(connection)
 
     usage = shutil.disk_usage(settings.data_dir)
     return {
-        "probe": probe,
-        "assets": assets,
-        "asset_bytes": sum(row["size_bytes"] for row in assets),
-        "database_files": db.file_sizes(settings.database_path),
+        "stories": cards,
+        "stats": stats,
         "data_dir": str(settings.data_dir),
         "data_dir_inside_repo": settings.data_dir_inside_repo,
         "disk_free": usage.free,
         "disk_total": usage.total,
-        "diagnostics_enabled": settings.diagnostics_enabled,
         "max_upload_bytes": settings.max_upload_bytes,
-        "environment": _environment_rows(),
         "app_env": settings.app_env,
         "session_secret_is_ephemeral": settings.session_secret_is_ephemeral,
         "csrf_token": auth.csrf_token(request),
+    }
+
+
+def _story_context(connection, story_id: str) -> dict[str, Any] | None:
+    story = story_repo.get_story(connection, story_id)
+    if story is None:
+        return None
+    spreads = []
+    for row in story_repo.get_spreads(connection, story_id):
+        pages = json.loads(row["pages"]) if row["pages"] else []
+        spreads.append(
+            {
+                "spread_id": row["spread_id"],
+                "position": row["position"],
+                "width": row["width"],
+                "height": row["height"],
+                "size_bytes": row["size_bytes"],
+                "sha256": row["sha256"],
+                "pages": pages,
+            }
+        )
+    return {
+        "story": story,
+        "spreads": spreads,
+        "keywords": story_repo.get_keywords(connection, story_id),
     }
 
 
@@ -95,12 +112,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         resolved.ensure_directories()
         db.initialise(resolved.database_path)
         logger.info(
-            "Starting %s in %s; data=%s database=%s diagnostics=%s",
+            "Starting %s in %s; data=%s database=%s",
             APP_VERSION,
             resolved.app_env,
             resolved.data_dir,
             resolved.database_path,
-            resolved.diagnostics_enabled,
         )
         if resolved.data_dir_inside_repo:
             logger.warning(
@@ -125,6 +141,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url=None,
     )
     app.state.settings = resolved
+
+    async def limit_request_body(request: Request, call_next):
+        """Refuse an oversized body before multipart parsing spools it to disk."""
+        if request.method in {"POST", "PUT", "PATCH"}:
+            raw_length = request.headers.get("content-length")
+            if raw_length and raw_length.isdigit():
+                if int(raw_length) > resolved.max_story_bytes + REQUEST_OVERHEAD_BYTES:
+                    return JSONResponse(
+                        {"error": "Request body is too large"}, status_code=413
+                    )
+        return await call_next(request)
+
+    app.middleware("http")(limit_request_body)
     app.add_middleware(
         SessionMiddleware,
         secret_key=resolved.session_secret,
@@ -169,7 +198,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 status_code=403,
             )
         if not auth.verify_password(password, resolved.password_hash):
-            logger.warning("Failed sign-in attempt from %s", request.client.host if request.client else "unknown")
+            logger.warning(
+                "Failed sign-in attempt from %s",
+                request.client.host if request.client else "unknown",
+            )
             return templates.TemplateResponse(
                 request,
                 "login.html",
@@ -197,7 +229,56 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["Cache-Control"] = "private, no-store"
         return response
 
-    app.include_router(diagnostics.router)
+    @app.get("/item/{story_id}", response_class=HTMLResponse)
+    def story_details(request: Request, story_id: str):
+        if not auth.is_authenticated(request):
+            return RedirectResponse("/login", status_code=303)
+
+        with db.open_db(resolved.database_path) as connection:
+            context = _story_context(connection, story_id)
+        if context is None:
+            response = templates.TemplateResponse(
+                request, "not_found.html", {"csrf_token": auth.csrf_token(request)},
+                status_code=404,
+            )
+            response.headers["Cache-Control"] = "private, no-store"
+            return response
+
+        context["csrf_token"] = auth.csrf_token(request)
+        response = templates.TemplateResponse(request, "story.html", context)
+        response.headers["Cache-Control"] = "private, no-store"
+        return response
+
+    @app.get("/files/{story_id}/{spread_id}")
+    def serve_spread(request: Request, story_id: str, spread_id: str):
+        """Private, revision-aware image delivery: authentication precedes bytes."""
+        if not auth.is_authenticated(request):
+            raise HTTPException(status_code=401, detail="Sign in first")
+
+        with db.open_db(resolved.database_path) as connection:
+            row = story_repo.get_spread(connection, story_id, spread_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="Not found")
+
+        try:
+            path = Storage(resolved).path_for(row["storage_key"])
+        except StorageError:
+            raise HTTPException(status_code=404, detail="Not found")
+        if not path.is_file():
+            logger.error("Missing image file for %s/%s: %s", story_id, spread_id, path)
+            raise HTTPException(status_code=404, detail="Not found")
+
+        return FileResponse(
+            path,
+            media_type="image/avif",
+            headers={
+                "Cache-Control": "private, no-store",
+                "X-Content-Type-Options": "nosniff",
+                "ETag": f'"{row["sha256"]}"',
+            },
+        )
+
+    app.include_router(ingestion_api.router)
 
     return app
 

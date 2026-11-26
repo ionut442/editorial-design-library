@@ -166,26 +166,101 @@ h1 + .lede, .lede { color: var(--muted); margin-top: 0; max-width: 46rem; }
 .login-wrap { max-width: 24rem; margin: 12vh auto 0; }
 .login-wrap .stack { justify-items: stretch; }
 
-.asset-grid {
+/* Provisional gallery. The approved design system and controls arrive in M2. */
+
+.gallery {
   list-style: none;
   margin: var(--space-3) 0 0;
   padding: 0;
-  display: grid;
-  gap: var(--space-3);
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  columns: 3 18rem;
+  column-gap: var(--space-3);
 }
 
-.asset {
+.card {
+  break-inside: avoid;
+  margin: 0 0 var(--space-3);
+}
+
+.card-link {
+  display: block;
+  position: relative;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: var(--space-2);
-  background: var(--bg);
+  overflow: hidden;
+  background: var(--surface);
+  text-decoration: none;
 }
 
-.asset img {
+.card-link img {
   display: block;
   width: 100%;
   height: auto;
-  border-radius: 6px;
   background: var(--line);
+}
+
+.card-count {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.68);
+  color: #fff;
+  font-size: 0.72rem;
+  letter-spacing: 0.01em;
+}
+
+.breadcrumb { margin: 0 0 var(--space-2); font-size: 0.85rem; }
+
+.story-header h1 { margin-bottom: var(--space-1); }
+.summary { max-width: 46rem; }
+.small { font-size: 0.82rem; }
+
+.keywords { display: grid; gap: var(--space-2); margin: var(--space-3) 0; }
+.keyword-group h2 {
+  margin: 0 0 0.3rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+  text-transform: capitalize;
+}
+
+.chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+.chip {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  padding: 0.1rem 0.55rem;
+  font-size: 0.78rem;
+}
+
+.spreads { display: grid; gap: var(--space-4); margin-top: var(--space-3); }
+.spread { margin: 0; }
+.spread img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.spread figcaption { margin-top: var(--space-1); }
+
+.empty {
+  margin-top: var(--space-3);
+  padding: var(--space-4) var(--space-3);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  text-align: center;
+}
+.empty h2 { margin-bottom: var(--space-1); }
+
+.command {
+  display: inline-block;
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow-x: auto;
 }

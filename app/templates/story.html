@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}{{ story["title"] }} · Editorial Design Library{% endblock %}
+
+{% block header_actions %}
+<form method="post" action="/logout" class="inline-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit" class="button button-quiet">Sign out</button>
+</form>
+{% endblock %}
+
+{% block content %}
+<p class="breadcrumb"><a href="/">&larr; Explore</a></p>
+
+<header class="story-header">
+  <h1>{{ story["title"] }}</h1>
+  <p class="muted">
+    {{ story["magazine"] }} &middot; {{ story["issue"] }}
+    &middot; {{ spreads | length }} spread{{ "" if spreads | length == 1 else "s" }}
+    &middot; revision {{ story["revision"] }}
+  </p>
+  {% if story["summary"] %}<p class="summary">{{ story["summary"] }}</p>{% endif %}
+  {% if story["byline"] or story["section"] %}
+  <p class="muted small">
+    {% if story["section"] %}{{ story["section"] }}{% endif %}
+    {% if story["section"] and story["byline"] %} &middot; {% endif %}
+    {% if story["byline"] %}{{ story["byline"] }}{% endif %}
+  </p>
+  {% endif %}
+</header>
+
+{% if keywords %}
+<section class="keywords" aria-label="Design keywords">
+  {% for category, items in keywords | groupby("category") %}
+  <div class="keyword-group">
+    <h2>{{ category }}</h2>
+    <ul class="chips">
+      {% for keyword in items %}
+      <li class="chip">{{ keyword["original"] }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+<section class="spreads">
+  {% for spread in spreads %}
+  <figure class="spread">
+    <img
+      src="/files/{{ story['id'] }}/{{ spread['spread_id'] }}"
+      alt="{{ story['title'] }} — spread {{ spread['position'] }}"
+      width="{{ spread['width'] }}"
+      height="{{ spread['height'] }}"
+      {% if not loop.first %}loading="lazy"{% endif %}>
+    <figcaption class="muted small">
+      Spread {{ spread["position"] }}
+      {% if spread["pages"] %} &middot; {{ spread["pages"] | page_label }}{% endif %}
+      &middot; {{ spread["width"] }}&times;{{ spread["height"] }}
+      &middot; {{ spread["size_bytes"] | filesize }}
+      &middot; <a href="/files/{{ story['id'] }}/{{ spread['spread_id'] }}">download</a>
+    </figcaption>
+  </figure>
+  {% endfor %}
+</section>
+{% endblock %}

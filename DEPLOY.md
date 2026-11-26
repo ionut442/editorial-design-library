@@ -1,8 +1,10 @@
 # Deployment — Altare App Hosting
 
-**Status:** M0 in progress. The repository and application are ready; the
-hosting checks below require the owner's Altare team (or the `altr` CLI signed
-in on a machine with access). Nothing here has been deployed yet.
+**Status:** M0 host checks deferred. Altare hosting was unavailable on
+26 November 2026, so the owner asked for the application to be built and run
+locally first. Nothing below has been verified on the host; the checklist is
+retained for when hosting is restored. Local behaviour, including a server
+restart with the library intact, is recorded in `PROGRESS.md`.
 
 Sources read on 26 November 2026:
 

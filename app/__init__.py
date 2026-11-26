@@ -1,3 +1,3 @@
-"""Editorial Design Library application package."""
+"""Editorial Design Library."""
 
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.2.0"
