@@ -1,9 +1,10 @@
-"""Bearer-token ingestion API.
+"""Ingestion API.
 
-Authentication is deliberately separate from the browser session: the token is
-compared in constant time, is never accepted from a query string, and cannot be
-used to reach a page route. Errors are JSON and never include the expected token
-or filesystem paths.
+When INGEST_TOKEN is set the token is required: it is compared in constant time,
+never accepted from a query string, and cannot be used to reach a page route.
+When no token is configured (the passwordless local mode), uploads are accepted
+from this machine only. Errors are JSON and never include the expected token or
+filesystem paths.
 """
 
 from __future__ import annotations
@@ -23,15 +24,29 @@ logger = logging.getLogger("edl.ingestion_api")
 router = APIRouter(prefix="/api", tags=["ingestion"])
 
 
+LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
+
+
 def _require_token(request: Request) -> None:
-    header = request.headers.get("authorization", "")
-    scheme, _, value = header.partition(" ")
-    expected = request.app.state.settings.ingest_token
-    if scheme.lower() != "bearer" or not hmac.compare_digest(value.strip(), expected):
+    settings = request.app.state.settings
+    expected = settings.ingest_token
+    if expected:
+        header = request.headers.get("authorization", "")
+        scheme, _, value = header.partition(" ")
+        if scheme.lower() != "bearer" or not hmac.compare_digest(
+            value.strip(), expected
+        ):
+            raise HTTPException(
+                status_code=401,
+                detail="A valid bearer token is required",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return
+    host = request.client.host if request.client else ""
+    if host not in LOOPBACK_HOSTS:
         raise HTTPException(
-            status_code=401,
-            detail="A valid bearer token is required",
-            headers={"WWW-Authenticate": "Bearer"},
+            status_code=403,
+            detail="Ingestion without a token is limited to this machine",
         )
 
 

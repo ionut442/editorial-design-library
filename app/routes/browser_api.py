@@ -56,6 +56,8 @@ def _settings(request: Request):
 
 
 def _session(request: Request) -> None:
+    if not _settings(request).auth_enabled:
+        return
     if not auth.is_authenticated(request):
         raise HTTPException(status_code=401, detail="Sign in first")
 

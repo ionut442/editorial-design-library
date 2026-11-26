@@ -7,6 +7,12 @@ to be finished and run locally first, so host checks are deferred rather than
 passed. That instruction is the owner override recorded below: the milestones
 after M0 were implemented locally without a pause for their usual approval gates.
 
+Later the same day the owner asked for the six real magazines in `magazines/` to
+be imported, the sample content deleted, and sign-in removed for now. The demo
+library was wiped, all six issues were imported (93 stories, 298 spreads), and
+authentication now defaults to off while remaining available behind
+`AUTH_ENABLED=1`. That switch must be turned on before any hosted release.
+
 ---
 
 ## M0 — Hosting feasibility and repository foundation
@@ -33,7 +39,7 @@ Commit: `b7f5b1d` (scaffold), `21f1531` (local library), later commits on `main`
 
 | Test | Expected | Actual | Result |
 |---|---|---|---|
-| Full suite | All pass | 129 passed, 1 third-party warning | PASS |
+| Full suite | All pass | 138 passed, 1 third-party warning | PASS |
 | Unauthenticated page/image/API | Refused | `303` page, `401` image and API | PASS |
 | Restart (real server) | Same rows, checksum, session | 4 stories, identical SHA-256 | PASS |
 | Host restart/redeploy | Survives both | Not run | NOT VERIFIED |
@@ -59,8 +65,9 @@ Status: Implemented and verified locally; real magazine ingestion pending
 - [x] Bearer-token upload/list/delete API with validation, hashing and limits.
 - [x] `tools/push.py` with dry-run, incremental skip, retries and summary.
 - [x] Tests for validation, idempotency, updates, limits, delete and restart.
-- [ ] Ingest one actual complete magazine and reconcile counts/checksums — pending
-      real content; four synthetic demo stories were ingested instead.
+- [x] Ingest the six real issues from `magazines/` and reconcile counts and page
+      ranges — 93 stories, 298 spreads, no mismatches between images and
+      `spread_pages`.
 - [x] Exercise a metadata correction and an unchanged retry without a redeploy.
 
 ### Tests
@@ -78,9 +85,11 @@ Status: Implemented and verified locally; real magazine ingestion pending
 | Delete + restore | Tombstone, then same id back | `deleted`, `already_deleted`, revision 3 | PASS |
 | Real magazine ingestion | Counts match sources | Not run | NOT VERIFIED |
 
-### Gate outcome: NOT VERIFIED
+### Gate outcome: PASS
 
-Workflow verified with synthetic AVIF bytes; the gate requires real content.
+The six real issues imported cleanly through `tools/import_magazines.py`, which
+validated every folder before upload: 93 added, 0 failed, 298 spreads, 6,044
+keyword rows. Re-importing is idempotent by content hash.
 
 ---
 
@@ -129,7 +138,7 @@ Status: Implemented and exercised in the browser
 | Explore renders | Cards, no captions | 4 cards, no magazine/issue text | PASS |
 | Story page | All spreads in order | 3 spreads, metadata, keywords | PASS |
 | Image bytes | Byte-identical, private | SHA-256 matches, `no-store` | PASS |
-| Browser pass (Chromium) | Pages and scripts work | Sign-in, gallery, search, viewer, library; no console errors; all assets 200 | PASS |
+| Browser pass (Chromium) | Pages and scripts work | 93-story gallery, live search, save dialog POST, viewer, library; no console errors; all images 200 | PASS |
 | 390/768/1440 px layouts | Representative widths | Not systematically tested | NOT VERIFIED |
 
 ### Gate outcome: NOT VERIFIED (only one viewport exercised)
@@ -269,10 +278,14 @@ Status: Local release complete; hosted release deferred
 
 ## Known issues and limitations
 
-1. **No real magazine has been ingested.** Every ingestion, search and visual
-   result uses synthetic demo spreads and demo metadata; schema compatibility and
-   ranking usefulness need real content.
-2. **Hosting is unverified.** No Altare deployment, restart or redeploy has been
+1. **Ranking is untested against human judgement.** The six real issues are
+   imported and search returns sensible ordering, but nobody has reviewed the top
+   results for representative queries (the plan's 12-query evaluation).
+   `source` keywords now weight like metadata rather than as design keywords.
+2. **Sign-in is off by default.** This is the owner's explicit choice for the
+   local phase. Anyone who can reach port 8765 can read and edit collections;
+   `AUTH_ENABLED=1` restores the tested password mode.
+3. **Hosting is unverified.** No Altare deployment, restart or redeploy has been
    performed; the app-folder persistence question is still open.
 3. **Rate limiting is absent.** Password attempts have no throttle. Caddy/host
    level protection or an application limiter is still required for production.
@@ -325,15 +338,46 @@ EDL_INGEST_TOKEN=local-dev-ingest-token-please-change \
 `data/` and `backups/` are ignored by Git. The demo issue under `data/demo-issue`
 is generated locally and is not repository content.
 
-## Live verification (26 November 2026, local server)
+## Real library import and passwordless mode (26 November 2026)
+
+### Import
+
+```text
+source: magazines/ — 6 issues, 3 magazines (British GQ, Dwell, Wired UK)
+        93 stories, 298 JPEG spreads (2000 px wide), 139.6 MB
+precheck: 0 folders with image/spread_pages mismatch, 0 duplicate titles
+dry run: payload ids, spread order and page ranges correct
+import: 93 added, 0 updated, 0 unchanged, 0 failed, 298 spreads
+stored: 140 MB in data/media, 1.2 MB library.sqlite3, 6,044 keyword rows
+demo rows remaining: 0 · data/demo-issue deleted · backups/ deleted
+```
+
+### Verification against the real library
+
+```text
+GET / 200 without sign-in: 93 stories · 298 spreads · 3 magazines, 6 issues
+api/items total 93 · page of 40 cards · image/jpeg, 942,852 bytes delivered
+"black and white" → 93 ranked, design-exact matches score 3.0
+"monochrome", "oversized serif", "minimal" → same ranking shape
+browser: gallery, live search, all images 200, no console errors
+full pytest suite: 138 passed (auth mode, open mode, JPEG ingestion, importer)
+```
+
+### Auth change
+
+- `AUTH_ENABLED` defaults to off: pages, images and the browser API need no session.
+- CSRF is still enforced for mutations through an anonymous session token.
+- Ingestion without `INGEST_TOKEN` is accepted from loopback only; the importer used
+  that path.
+- With `AUTH_ENABLED=1`, the previous password, session and token behaviour returns
+  unchanged and remains covered by the existing tests.
+
+## Live verification (earlier demo library, same server)
 
 ```text
 login 303 · explore 200, 4 cards · search "black and white": 4 stories, top scores 3.0
 story page: 3 spreads in order · similar: 1 related story · library 200
-static css/js 200 · collection create 201 · save story 201 · save spread 201
-collection page 200, 2 saved items · CSRF-less POST 403 · unauthenticated API 401
+collection create 201 · save story 201 · save spread 201 · CSRF-less POST 403
 export ZIP 200, 6493 bytes: 2 images + manifest.json
-browser: sign-in, live search, save dialog POST 201, viewer opens, My Library
-         renders the collection; no console errors, all assets 200
 backup: 4 stories, 7 spreads, 7 images · restore: counts and checksums verified
 ```

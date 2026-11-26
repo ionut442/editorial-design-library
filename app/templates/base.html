@@ -32,7 +32,7 @@
       <button type="button" class="icon-button" data-theme-toggle aria-label="Switch colour theme">
         <span aria-hidden="true">◐</span>
       </button>
-      {% if csrf_token and page != "login" %}
+      {% if auth_enabled and csrf_token and page != "login" %}
       <form method="post" action="/logout" class="inline-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button type="submit" class="button button-quiet button-small">Sign out</button>
@@ -46,7 +46,11 @@
   </main>
 
   <footer class="site-footer">
+    {% if auth_enabled %}
     <span>Private library · no public sharing</span>
+    {% else %}
+    <span>Local library · sign-in disabled</span>
+    {% endif %}
     <span>v{{ app_version }}</span>
   </footer>
 

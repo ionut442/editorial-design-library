@@ -51,6 +51,7 @@ KEYWORDS = {
 def base_env(tmp_path, **overrides: str) -> dict[str, str]:
     """A complete local environment; overrides replace individual values."""
     env = {
+        "AUTH_ENABLED": "1",
         "APP_PASSWORD": TEST_PASSWORD,
         "SESSION_SECRET": "test-session-secret-not-for-production",
         "APP_ENV": "development",
@@ -78,7 +79,9 @@ def client(settings):
 
 
 def csrf_from(html: str) -> str:
-    match = re.search(r'name="csrf_token" value="([^"]+)"', html)
+    match = re.search(r'name="csrf_token" value="([^"]+)"', html) or re.search(
+        r'name="csrf-token" content="([^"]+)"', html
+    )
     assert match, "page did not contain a CSRF token"
     return match.group(1)
 

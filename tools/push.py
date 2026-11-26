@@ -6,9 +6,10 @@ Examples:
     python tools/push.py --story "/magazines/wired-uk_2021-03/story_001"
     python tools/push.py --issue "/magazines/wired-uk_2021-03" --dry-run
 
-The token comes from --token or EDL_INGEST_TOKEN; it is never put in a URL or a
-log line. The client computes the same content hash as the server, so an
-unchanged story is skipped instead of re-uploaded.
+The token comes from --token or EDL_INGEST_TOKEN, and may be omitted against a
+local instance that runs without one; it is never put in a URL or a log line.
+The client computes the same content hash as the server, so an unchanged story
+is skipped instead of re-uploaded.
 """
 
 from __future__ import annotations
@@ -31,6 +32,11 @@ from app.services.hashing import content_hash, file_sha256  # noqa: E402
 
 DEFAULT_URL = os.environ.get("EDL_URL", "http://127.0.0.1:8000")
 RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
+CONTENT_TYPES = {
+    ".avif": "image/avif",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+}
 
 
 class PushError(Exception):
@@ -96,10 +102,11 @@ def encode_multipart(fields: dict[str, str], files: list[Path]) -> tuple[bytes, 
             + b"\r\n"
         )
     for path in files:
+        content_type = CONTENT_TYPES.get(path.suffix.lower(), "application/octet-stream")
         chunks.append(
             (
                 f'--{boundary}\r\nContent-Disposition: form-data; name="files"; '
-                f'filename="{path.name}"\r\nContent-Type: image/avif\r\n\r\n'
+                f'filename="{path.name}"\r\nContent-Type: {content_type}\r\n\r\n'
             ).encode("utf-8")
             + path.read_bytes()
             + b"\r\n"
@@ -111,7 +118,7 @@ def encode_multipart(fields: dict[str, str], files: list[Path]) -> tuple[bytes, 
 def call(
     url: str,
     *,
-    token: str,
+    token: str = "",
     method: str = "GET",
     body: bytes | None = None,
     content_type: str | None = None,
@@ -123,7 +130,8 @@ def call(
     while True:
         attempt += 1
         request = urllib.request.Request(url, data=body, method=method)
-        request.add_header("Authorization", f"Bearer {token}")
+        if token:
+            request.add_header("Authorization", f"Bearer {token}")
         if content_type:
             request.add_header("Content-Type", content_type)
         try:
@@ -160,8 +168,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=float, default=120, help="Per-request timeout")
     args = parser.parse_args(argv)
 
-    if not args.token:
-        parser.error("--token or EDL_INGEST_TOKEN is required")
     base = args.url.rstrip("/")
 
     if args.story is not None:

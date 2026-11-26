@@ -57,12 +57,17 @@ cannot be missed.
 
    | Variable | Value |
    |---|---|
+   | `AUTH_ENABLED` | `1` — **required on the host**; the local build defaults to off |
    | `APP_PASSWORD_HASH` | output of `python -m app.auth hash` |
+   | `INGEST_TOKEN` | long random value; required when `AUTH_ENABLED=1` |
    | `SESSION_SECRET` | long random value (`python -c "import secrets;print(secrets.token_urlsafe(48))"`) |
    | `APP_ENV` | `production` |
    | `SECURE_COOKIES` | `1` |
    | `ENABLE_DIAGNOSTICS` | `1` (turn off after the gate) |
    | `DATA_DIR` | absolute path outside the deployed directory, e.g. `/home/<user>/edl-data` — confirm in step 4 |
+
+   Do not publish with `AUTH_ENABLED` unset: pages, images and the browser API
+   would be open, and ingestion would be limited to loopback only.
 
 3. Set the health check path to `/health`.
 4. Run the M0 verification checklist below.
@@ -94,8 +99,9 @@ verified path) before writing any ingestion code.
 
 - The start command trusts `X-Forwarded-*` headers from the platform proxy
   (`--proxy-headers --forwarded-allow-ips="*"`). The app is single-instance.
-- Images are served only through the authenticated route with
-  `Cache-Control: private, no-store`, so the edge cache never holds them.
+- With `AUTH_ENABLED=1`, images are served only through the authenticated route
+  with `Cache-Control: private, no-store`, so the edge cache never holds them.
+  The passwordless local mode must not be exposed publicly.
 - SQLite runs in WAL mode with a 5 s busy timeout. The `-wal` and `-shm` files
   are part of the database and must be included in backups.
 - Health check: `GET /health` returns `{"status": "ok"}`; it returns 503 when the

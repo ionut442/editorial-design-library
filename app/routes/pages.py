@@ -14,7 +14,7 @@ from app.config import APP_ROOT, Settings
 from app.repositories import collections as collection_repo
 from app.repositories import stories as story_repo
 from app.services import search
-from app.services.storage import Storage, StorageError
+from app.services.storage import Storage, StorageError, media_type_for
 
 router = APIRouter()
 
@@ -53,6 +53,8 @@ def _settings(request: Request) -> Settings:
 
 
 def _guard(request: Request) -> RedirectResponse | None:
+    if not _settings(request).auth_enabled:
+        return None
     if not auth.is_authenticated(request):
         return RedirectResponse("/login", status_code=303)
     return None
@@ -70,6 +72,7 @@ def _shell(request: Request, **extra) -> dict:
     return {
         "csrf_token": auth.csrf_token(request),
         "app_env": _settings(request).app_env,
+        "auth_enabled": _settings(request).auth_enabled,
         **extra,
     }
 
@@ -85,12 +88,19 @@ def _card_items(connection, ranked) -> list[dict]:
 
 @router.get("/login", response_class=HTMLResponse)
 def login_form(request: Request):
+    if not _settings(request).auth_enabled:
+        return RedirectResponse("/", status_code=303)
     if auth.is_authenticated(request):
         return RedirectResponse("/", status_code=303)
     return _page_response(
         request,
         "login.html",
-        {"csrf_token": auth.csrf_token(request), "error": None, "page": "login"},
+        {
+            "csrf_token": auth.csrf_token(request),
+            "error": None,
+            "page": "login",
+            "auth_enabled": True,
+        },
     )
 
 
@@ -100,6 +110,8 @@ def login_submit(
     password: str = Form(""),
     csrf_token: str = Form(""),
 ):
+    if not _settings(request).auth_enabled:
+        return RedirectResponse("/", status_code=303)
     if not auth.verify_csrf(request, csrf_token):
         return _page_response(
             request,
@@ -108,10 +120,11 @@ def login_submit(
                 "csrf_token": auth.csrf_token(request),
                 "error": "Your session expired. Try again.",
                 "page": "login",
+                "auth_enabled": True,
             },
             403,
         )
-    if not auth.verify_password(password, _settings(request).password_hash):
+    if not auth.verify_password(password, _settings(request).password_hash or ""):
         return _page_response(
             request,
             "login.html",
@@ -119,6 +132,7 @@ def login_submit(
                 "csrf_token": auth.csrf_token(request),
                 "error": "Incorrect password.",
                 "page": "login",
+                "auth_enabled": True,
             },
             401,
         )
@@ -128,6 +142,8 @@ def login_submit(
 
 @router.post("/logout")
 def logout(request: Request, csrf_token: str = Form("")):
+    if not _settings(request).auth_enabled:
+        return RedirectResponse("/", status_code=303)
     if not auth.is_authenticated(request):
         return RedirectResponse("/login", status_code=303)
     if not auth.verify_csrf(request, csrf_token):
@@ -303,10 +319,9 @@ def collection_page(request: Request, collection_id: int, q: str = ""):
 @router.get("/files/{story_id}/{spread_id}")
 def serve_spread(request: Request, story_id: str, spread_id: str):
     """Private, revision-aware image delivery: authentication precedes bytes."""
-    if not auth.is_authenticated(request):
-        raise HTTPException(status_code=401, detail="Sign in first")
-
     settings = _settings(request)
+    if settings.auth_enabled and not auth.is_authenticated(request):
+        raise HTTPException(status_code=401, detail="Sign in first")
     with db.open_db(settings.database_path) as connection:
         row = story_repo.get_spread(connection, story_id, spread_id)
     if row is None:
@@ -321,7 +336,7 @@ def serve_spread(request: Request, story_id: str, spread_id: str):
 
     return FileResponse(
         path,
-        media_type="image/avif",
+        media_type=media_type_for(row["storage_key"]),
         headers={
             "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",

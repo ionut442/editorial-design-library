@@ -1,10 +1,10 @@
 """Environment-driven configuration.
 
-Every value has a documented default except the credentials: the app refuses to
-start without a website password and an ingestion token and, outside local
-development, without a session secret. Failing at startup is intentional -- a
-deploy with a missing secret must not serve requests with a silently rotating
-session key or an unauthenticated ingestion API.
+Sign-in is off by default so the library runs locally without a password. In that
+mode pages, images and the browser API are open, and ingestion accepts requests
+from this machine only. Set ``AUTH_ENABLED=1`` together with ``APP_PASSWORD`` (or
+``APP_PASSWORD_HASH``) and ``INGEST_TOKEN`` before exposing the app to anyone
+else; outside local development a session secret is required either way.
 """
 
 from __future__ import annotations
@@ -66,7 +66,8 @@ class Settings:
     data_dir: Path
     database_path: Path
     media_dir: Path
-    password_hash: str
+    auth_enabled: bool
+    password_hash: str | None
     session_secret: str
     session_secret_is_ephemeral: bool
     ingest_token: str
@@ -112,21 +113,25 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
             data_dir = REPO_ROOT / data_dir
     data_dir = data_dir.resolve()
 
-    password_hash = _read(env, "APP_PASSWORD_HASH")
-    password = _read(env, "APP_PASSWORD")
-    if password_hash is None:
-        if password is None:
-            raise ConfigError(
-                "Set APP_PASSWORD_HASH (preferred) or APP_PASSWORD. "
-                "Generate a hash with: python -m app.auth hash"
-            )
-        from app.auth import hash_password
+    auth_enabled = _flag(env, "AUTH_ENABLED", default=False)
 
-        password_hash = hash_password(password)
-    elif not password_hash.startswith("scrypt$"):
-        raise ConfigError(
-            "APP_PASSWORD_HASH is not a value produced by: python -m app.auth hash"
-        )
+    password_hash: str | None = None
+    if auth_enabled:
+        password_hash = _read(env, "APP_PASSWORD_HASH")
+        password = _read(env, "APP_PASSWORD")
+        if password_hash is None:
+            if password is None:
+                raise ConfigError(
+                    "Set APP_PASSWORD_HASH (preferred) or APP_PASSWORD when "
+                    "AUTH_ENABLED=1. Generate a hash with: python -m app.auth hash"
+                )
+            from app.auth import hash_password
+
+            password_hash = hash_password(password)
+        elif not password_hash.startswith("scrypt$"):
+            raise ConfigError(
+                "APP_PASSWORD_HASH is not a value produced by: python -m app.auth hash"
+            )
 
     session_secret = _read(env, "SESSION_SECRET")
     ephemeral = session_secret is None
@@ -138,19 +143,21 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
             )
         session_secret = secrets.token_urlsafe(32)
 
-    ingest_token = _read(env, "INGEST_TOKEN")
-    if ingest_token is None:
+    ingest_token = _read(env, "INGEST_TOKEN") or ""
+    if auth_enabled and not ingest_token:
         raise ConfigError(
-            "Set INGEST_TOKEN, the bearer token used by the upload client. "
-            'Generate one with: python -c "import secrets; print(secrets.token_urlsafe(32))"'
+            "Set INGEST_TOKEN, the bearer token used by the upload client, when "
+            "AUTH_ENABLED=1. Generate one with: "
+            'python -c "import secrets; print(secrets.token_urlsafe(32))"'
         )
-    if len(ingest_token) < 16:
+    if ingest_token and len(ingest_token) < 16:
         raise ConfigError("INGEST_TOKEN must be at least 16 characters long.")
 
     return Settings(
         data_dir=data_dir,
         database_path=data_dir / "library.sqlite3",
         media_dir=data_dir / "media",
+        auth_enabled=auth_enabled,
         password_hash=password_hash,
         session_secret=session_secret,
         session_secret_is_ephemeral=ephemeral,

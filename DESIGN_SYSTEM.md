@@ -13,7 +13,9 @@ later changes are deliberate.
 - **One shape language.** Pills for controls, rounded rectangles for surfaces;
   a single border colour and a single shadow token.
 - **Everything is private.** No social affordances, sharing, counts of viewers or
-  public links.
+  public links. The local phase runs without sign-in at the owner's request; the
+  footer says "Local library · sign-in disabled" so an open instance is never
+  mistaken for a protected one.
 
 ## 2. Tokens
 
@@ -123,8 +125,8 @@ names, so components never branch on theme.
 
 ## 9. Verification and limits
 
-- Rendered and exercised in the local browser at 127.0.0.1:8765: sign-in,
-  Explore with four stories, live search, save dialog write, story details,
+- Rendered and exercised in the local browser at 127.0.0.1:8765: Explore with the
+  full 93-story library, live search, save dialog write, story details,
   full-screen viewer, My Library. No console errors and every asset returned 200.
 - Not verified: systematic screen-size checks at 390/768/1440 px, a screen reader
   pass, contrast measurements, and touch gestures on real mobile hardware.

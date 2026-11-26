@@ -1,13 +1,18 @@
 # API
 
-Two independent credentials:
+Two independent credentials, both optional in the local phase:
 
-- **Website session** — single-user password login, cookie session, CSRF token on
-  every mutation. Used by the pages and the private image route.
+- **Website session** — when `AUTH_ENABLED=1`, a single-user password login, cookie
+  session and CSRF token on every mutation, used by the pages and image route.
+  With sign-in disabled (the default), pages, images and the browser API are open
+  and the CSRF token is issued to an anonymous session, so mutations still need it.
 - **Ingestion bearer token** — `Authorization: Bearer <INGEST_TOKEN>`. Used only by
-  `/api/stories`. It is never accepted from a query string and cannot open a page.
+  `/api/stories`; never accepted from a query string and cannot open a page. If no
+  token is configured, ingestion is accepted from loopback addresses only.
 
-No library content is public: `/health` is the only unauthenticated JSON route.
+With `AUTH_ENABLED=1`, no library content is public: `/health` is the only
+unauthenticated JSON route. With auth off, the instance must stay on this machine
+or a private network.
 
 ## GET /health
 
@@ -80,9 +85,9 @@ Responses:
 
 Validation happens before anything is published: schema, safe identifiers, unique
 and contiguous spread order, declared file set (no missing, no extra files),
-file-name safety, AVIF container and decodable dimensions, per-image and per-story
-size limits. A rejected upload writes no story row; a rejected update leaves the
-previous revision in place.
+file-name safety, an AVIF or JPEG signature and decodable dimensions, per-image
+and per-story size limits. A rejected upload writes no story row; a rejected update
+leaves the previous revision in place.
 
 ## DELETE /api/stories/{id}
 
@@ -122,19 +127,30 @@ python tools/push.py --issue "/magazines/wired-uk_2021-03" --url http://127.0.0.
 | `--url` | Base URL (default `http://127.0.0.1:8000`, or `EDL_URL`) |
 | `--retries`, `--timeout` | Transient-failure retries and per-request timeout |
 
-Exit code `1` when any story failed, `2` when the server cannot be reached or the
-token is missing.
+Exit code `1` when any story failed, `2` when the server cannot be reached.
+
+For the processed `magazines/` tree, whose `story.json` has no ids or file list,
+use `tools/import_magazines.py`. It derives `<issue-folder>_story_<n>` ids, maps
+`spread_pages` onto the ordered images and uploads through the same endpoint.
+
+```bash
+python tools/import_magazines.py --dry-run
+python tools/import_magazines.py --issue wired-uk_2021-05
+```
 
 ## Browser routes
 
+`Auth` below means a session is required only when `AUTH_ENABLED=1`; otherwise
+the route is open and `/login` redirects to the gallery.
+
 | Route | Auth | Purpose |
 |---|---|---|
-| `GET /` | Session | Explore: gallery, search, filters, shuffle, density |
-| `GET /item/{story_id}` | Session | Story details, viewer, downloads, Similar layouts |
-| `GET /collections` | Session | My Library |
-| `GET /collections/{id}` | Session | Collection contents and subcollections |
-| `GET /files/{story_id}/{spread_id}` | Session | Private image delivery (`private, no-store`) |
-| `GET /login`, `POST /login`, `POST /logout` | CSRF on POST | Single-user sign-in |
+| `GET /` | Session if enabled | Explore: gallery, search, filters, shuffle, density |
+| `GET /item/{story_id}` | Session if enabled | Story details, viewer, downloads, Similar layouts |
+| `GET /collections` | Session if enabled | My Library |
+| `GET /collections/{id}` | Session if enabled | Collection contents and subcollections |
+| `GET /files/{story_id}/{spread_id}` | Session if enabled | Image delivery (`private, no-store`) |
+| `GET /login`, `POST /login`, `POST /logout` | CSRF on POST | Sign-in; disabled mode redirects to `/` |
 | `GET /health` | None | Health check |
 
 Every authenticated HTML and image response sets `Cache-Control: private, no-store`;
@@ -143,9 +159,10 @@ hash.
 
 ## Browser JSON API
 
-Session cookie required on every route. Mutations (`POST`, `PATCH`, `DELETE`)
-also require the session CSRF token in `X-CSRF-Token`, which pages expose in a
-`<meta name="csrf-token">` tag. The ingestion bearer token is not accepted here.
+A session is required when sign-in is enabled (otherwise the routes are open).
+Mutations (`POST`, `PATCH`, `DELETE`) always require the session CSRF token in
+`X-CSRF-Token`, which pages expose in a `<meta name="csrf-token">` tag. The
+ingestion bearer token is not accepted here.
 
 | Method and route | Purpose |
 |---|---|

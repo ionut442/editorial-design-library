@@ -45,6 +45,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "outside before storing real content.",
                 resolved.data_dir,
             )
+        if not resolved.auth_enabled:
+            logger.warning(
+                "AUTH_ENABLED is off: pages, images and the browser API are open, "
+                "and ingestion is limited to this machine. Do not expose this "
+                "instance publicly."
+            )
         if resolved.session_secret_is_ephemeral:
             logger.warning(
                 "SESSION_SECRET is not set; a generated key is used and sessions "

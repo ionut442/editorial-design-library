@@ -26,6 +26,7 @@ DESIGN_CATEGORIES = frozenset(
     }
 )
 WEAK_CATEGORIES = frozenset({"format", "subject"})
+METADATA_CATEGORIES = frozenset({"source"})
 
 EXACT_DESIGN = 3.0
 PARTIAL_DESIGN = 1.5
@@ -239,7 +240,9 @@ def score(document: StoryDoc, concepts: Sequence[Concept]) -> tuple[float, int]:
             quality = match_quality(concept, term)
             if not quality:
                 continue
-            if category in DESIGN_CATEGORIES:
+            if category in METADATA_CATEGORIES:
+                weight = EXACT_METADATA if quality == 2 else PARTIAL_METADATA
+            elif category in DESIGN_CATEGORIES:
                 weight = EXACT_DESIGN if quality == 2 else PARTIAL_DESIGN
             else:
                 weight = EXACT_KEYWORD if quality == 2 else PARTIAL_KEYWORD

@@ -13,6 +13,25 @@ def env(tmp_path, **overrides: str | None) -> dict[str, str]:
     return {key: value for key, value in values.items() if value is not None}
 
 
+def test_sign_in_is_off_by_default(tmp_path):
+    settings = load_settings(
+        env(
+            tmp_path,
+            AUTH_ENABLED=None,
+            APP_PASSWORD=None,
+            INGEST_TOKEN=None,
+        )
+    )
+    assert settings.auth_enabled is False
+    assert settings.password_hash is None
+    assert settings.ingest_token == ""
+
+
+def test_enabling_sign_in_requires_a_password(tmp_path):
+    with pytest.raises(ConfigError, match="APP_PASSWORD_HASH"):
+        load_settings(env(tmp_path, AUTH_ENABLED="1", APP_PASSWORD=None))
+
+
 def test_missing_password_is_a_config_error(tmp_path):
     with pytest.raises(ConfigError, match="APP_PASSWORD_HASH"):
         load_settings(env(tmp_path, APP_PASSWORD=None))

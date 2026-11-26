@@ -5,7 +5,7 @@ hosted volume. The DDL lives in `migrations/001_library.sql`.
 
 ## 1. Canonical input
 
-One story is one folder with `story.json` and its final AVIF spreads:
+One story is one folder with `story.json` and its final AVIF or JPEG spreads:
 
 ```text
 wired-uk_2021-03/
@@ -60,6 +60,30 @@ wired-uk_2021-03/
 Unknown fields are ignored. Keyword categories are slugged and terms are stored
 both normalised (`black and white`) and original (`Black and White`); the
 category list is open, so new values need no code change.
+
+Both AVIF and JPEG images are accepted; the extension is chosen from the detected
+format when the bytes are stored, not from the uploaded file name.
+
+### 1.1 Processed pipeline layout
+
+The processing pipeline currently produces a leaner folder that this project
+imports with `tools/import_magazines.py`:
+
+```text
+magazines/
+  british-gq_2021-09/
+    story_01_details-style/
+      story.json        # magazine, issue, title, section, byline, pages,
+                        # spread_pages, confidence, summary, keywords
+      spread_01.jpg
+      spread_02.jpg
+```
+
+It has no `id`, no file list and no `schema_version`. The importer derives
+`<issue-folder>_story_<number>` as the permanent id, orders images by file name,
+and turns each `spread_pages` pair into the spread's `pages`. A mismatch between
+the image count and `spread_pages` is rejected rather than guessed. The six real
+issues under `magazines/` import cleanly with this mapping.
 
 ## 2. Identity and update rules
 
@@ -116,9 +140,9 @@ DATA_DIR/
 
 - Storage keys are derived from the image bytes, so identical images are stored
   once and a client-supplied filename never reaches the filesystem.
-- Upload flow: stream to `staging` (size-capped, hashed) → structural AVIF check →
-  decode header for real dimensions and pixel limit → move into `assets` → commit
-  the database transaction.
+- Upload flow: stream to `staging` (size-capped, hashed) → AVIF/JPEG signature
+  check → decode header for real dimensions and pixel limit → move into `assets`
+  → commit the database transaction.
 - Files are published before the database commit. A crash between the two leaves
   unreferenced image files (harmless, reused by a retry), never a row whose image
   is missing. A failed upload leaves the previous revision fully available.
@@ -159,7 +183,8 @@ unreferenced assets is a maintenance task for M6, not automatic.
 - Writes are serialised by SQLite (`BEGIN IMMEDIATE`, 5 s busy timeout). Concurrent
   uploads of the same story are therefore sequential; the last one wins and is
   visible in its revision. There is no `If-Match` conflict response yet.
-- AVIF validation checks the container, decodes the header for dimensions, and
-  relies on Pillow's AVIF support; it does not verify the preparation quality.
+- Image validation checks the AVIF container or JPEG marker, decodes the header
+  for dimensions, and relies on Pillow's AVIF support; it does not verify the
+  preparation quality or that the spread is really 1200 px wide.
 - Dimension and byte measurements are recorded per spread, but search and
   similarity indexes are not built yet (M4).

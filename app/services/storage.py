@@ -1,9 +1,11 @@
 """Content-addressed image storage.
 
-Images are written to a staging file, validated (structure, real AVIF decode and
-measured dimensions, size limits), then moved into `media/assets/<xx>/<sha>.avif`.
-The storage key is derived from the bytes, so identical uploads reuse one file and
-a failed upload can never publish a partial image.
+Images are written to a staging file, validated (structure, real decode and
+measured dimensions, size limits), then moved into
+`media/assets/<xx>/<sha>.<ext>`. AVIF and JPEG spreads are accepted; the extension
+follows the detected format. The storage key is derived from the bytes, so
+identical uploads reuse one file and a failed upload can never publish a partial
+image.
 
 A file rename and a SQLite commit are not one atomic transaction. Publication
 order is therefore: files first, database second. A crash between the two leaves
@@ -29,6 +31,9 @@ logger = logging.getLogger("edl.storage")
 
 CHUNK_SIZE = 256 * 1024
 AVIF_BRANDS = (b"avif", b"avis")
+JPEG_MAGIC = b"\xff\xd8\xff"
+FORMAT_EXTENSIONS = {"AVIF": "avif", "JPEG": "jpg"}
+MEDIA_TYPES = {"avif": "image/avif", "jpg": "image/jpeg", "jpeg": "image/jpeg"}
 
 
 class StorageError(Exception):
@@ -45,6 +50,21 @@ def looks_like_avif(header: bytes) -> bool:
     if len(header) < 12 or header[4:8] != b"ftyp":
         return False
     return any(brand in header[:32] for brand in AVIF_BRANDS)
+
+
+def sniff_format(header: bytes) -> str | None:
+    """Return `AVIF`, `JPEG` or None from the first bytes of a file."""
+    if looks_like_avif(header):
+        return "AVIF"
+    if header.startswith(JPEG_MAGIC):
+        return "JPEG"
+    return None
+
+
+def media_type_for(storage_key: str) -> str:
+    """The response content type for a stored image key."""
+    suffix = Path(storage_key).suffix.lstrip(".").lower()
+    return MEDIA_TYPES.get(suffix, "application/octet-stream")
 
 
 class Storage:
@@ -72,8 +92,8 @@ class Storage:
         try:
             with staging.open("wb") as handle:
                 while chunk := await upload.read(CHUNK_SIZE):
-                    if not header:
-                        header = chunk[:32]
+                    if len(header) < 32:
+                        header = (header + chunk)[:32]
                     total += len(chunk)
                     if total > self.settings.max_upload_bytes:
                         raise StorageError(
@@ -87,14 +107,18 @@ class Storage:
 
             if total == 0:
                 raise StorageError("The uploaded file is empty")
-            if not looks_like_avif(header):
-                raise StorageError("The uploaded file is not an AVIF image")
+            image_format = sniff_format(header)
+            if image_format is None:
+                raise StorageError(
+                    "The uploaded file is not an AVIF or JPEG image"
+                )
 
-            width, height = self._measure(staging)
+            width, height = self._measure(staging, image_format)
 
             sha256 = digest.hexdigest()
-            relative = f"assets/{sha256[:2]}/{sha256}.avif"
-            destination = self.assets_dir / sha256[:2] / f"{sha256}.avif"
+            extension = FORMAT_EXTENSIONS[image_format]
+            relative = f"assets/{sha256[:2]}/{sha256}.{extension}"
+            destination = self.assets_dir / sha256[:2] / f"{sha256}.{extension}"
             destination.parent.mkdir(parents=True, exist_ok=True)
 
             if destination.exists() and destination.stat().st_size == total:
@@ -112,20 +136,22 @@ class Storage:
         finally:
             staging.unlink(missing_ok=True)
 
-    def _measure(self, path: Path) -> tuple[int, int]:
+    def _measure(self, path: Path, expected: str) -> tuple[int, int]:
         """Decode the image header to record real dimensions, bounded in pixels."""
         try:
             with Image.open(path) as image:
-                if image.format != "AVIF":
-                    raise StorageError("The uploaded file is not an AVIF image")
+                if image.format != expected:
+                    raise StorageError(
+                        f"The uploaded file is not a {expected} image"
+                    )
                 width, height = image.size
         except StorageError:
             raise
         except (UnidentifiedImageError, OSError, ValueError) as exc:
-            raise StorageError(f"The AVIF image cannot be read: {exc}") from exc
+            raise StorageError(f"The {expected} image cannot be read: {exc}") from exc
 
         if width <= 0 or height <= 0:
-            raise StorageError("The AVIF image has no usable dimensions")
+            raise StorageError(f"The {expected} image has no usable dimensions")
         if width * height > self.settings.max_image_pixels:
             raise StorageError(
                 f"Image is larger than the {self.settings.max_image_pixels} pixel limit",
