@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}Editorial Design Library{% endblock %}</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+  <header class="app-header">
+    <a class="brand" href="/">Editorial Design Library</a>
+    {% block header_actions %}{% endblock %}
+  </header>
+  <main class="app-main">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="app-footer">
+    <span>M0 scaffold</span>
+    <span>v{{ app_version }}</span>
+  </footer>
+</body>
+</html>

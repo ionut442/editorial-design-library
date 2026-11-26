@@ -1,0 +1,20 @@
+# Local environment
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Persistent data (database, images, backups) never belongs in Git
+data/
+backups/
+
+# Tooling
+.freebuff/
+.DS_Store
+Thumbs.db
