@@ -190,7 +190,7 @@ def test_delete_tombstones_the_story_and_its_images(client, tmp_path):
 
     assert client.get(f"/item/{metadata['id']}").status_code == 404
     assert client.get(f"/files/{metadata['id']}/spread_01").status_code == 404
-    assert client.get("/").text.count('class="card-link"') == 0
+    assert client.get("/").text.count('class="card"') == 0
 
     again = client.delete(f"/api/stories/{metadata['id']}", headers=AUTH_HEADERS)
     assert again.status_code == 200

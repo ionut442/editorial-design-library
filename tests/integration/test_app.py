@@ -67,13 +67,16 @@ def test_gallery_shows_only_the_first_spread(client, tmp_path):
     sign_in(client)
 
     page = client.get("/").text
-    assert page.count('class="card-link"') == 1
+    assert page.count('class="card"') == 1
     assert f"/files/{metadata['id']}/spread_01" in page
     assert "/spread_02" not in page
     assert "3 spreads" in page
-    # No magazine or issue caption beneath a gallery card.
-    assert "WIRED UK" not in page
-    assert ">2021-03<" not in page
+    # No magazine or issue caption inside a gallery card.
+    cards = re.findall(r'<article class="card".*?</article>', page, re.S)
+    assert len(cards) == 1
+    caption = re.sub(r"<[^>]+>", " ", cards[0])
+    assert "WIRED UK" not in caption
+    assert "2021-03" not in caption
 
 
 def test_story_page_lists_every_spread_in_order(client, tmp_path):
@@ -85,7 +88,7 @@ def test_story_page_lists_every_spread_in_order(client, tmp_path):
     assert response.status_code == 200
     assert response.headers["cache-control"] == "private, no-store"
 
-    urls = re.findall(r'src="(/files/[^"]+)"', response.text)
+    urls = re.findall(r'(?<!data-)\ssrc="(/files/[^"]+)"', response.text)
     assert urls == [
         f"/files/{metadata['id']}/spread_01",
         f"/files/{metadata['id']}/spread_02",

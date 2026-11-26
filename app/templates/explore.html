@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Explore · Editorial Design Library{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>Explore</h1>
+    <p class="muted">
+      {{ stats["stories"] }} stor{{ "y" if stats["stories"] == 1 else "ies" }}
+      · {{ stats["spreads"] }} spread{{ "" if stats["spreads"] == 1 else "s" }}
+    </p>
+  </div>
+</section>
+
+<form class="search-bar" data-search-form role="search" action="/" method="get">
+  <label class="search-field">
+    <span class="visually-hidden">Search layouts</span>
+    <input
+      type="search"
+      name="q"
+      value="{{ query }}"
+      placeholder="Search: black and white, oversized typography, pull quotes"
+      autocomplete="off"
+      data-search-input>
+  </label>
+  <label class="select-field">
+    <span class="visually-hidden">Magazine</span>
+    <select name="magazine" data-filter-magazine>
+      <option value="">All magazines</option>
+      {% for entry in magazines %}
+      <option value="{{ entry['slug'] }}" {% if entry['slug'] == magazine %}selected{% endif %}>{{ entry["name"] }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label class="select-field">
+    <span class="visually-hidden">Issue</span>
+    <select name="issue" data-filter-issue>
+      <option value="">All issues</option>
+      {% for entry in magazines %}
+        {% for issue_entry in entry["issues"] %}
+        <option value="{{ issue_entry['key'] }}" data-magazine="{{ entry['slug'] }}" {% if issue_entry['key'] == issue %}selected{% endif %}>{{ entry["name"] }} · {{ issue_entry["label"] }}</option>
+        {% endfor %}
+      {% endfor %}
+    </select>
+  </label>
+  <button class="button" type="submit">Search</button>
+</form>
+
+<p class="notice" data-empty-note hidden></p>
+
+<div class="toolbar">
+  <p class="muted toolbar-count" data-result-count>
+    {{ total }} stor{{ "y" if total == 1 else "ies" }}{% if query %} matching “{{ query }}”{% endif %}
+  </p>
+  <div class="toolbar-actions">
+    <div class="segmented" role="group" aria-label="Gallery density" data-density-group>
+      <button type="button" data-density="compact" aria-pressed="false" title="Compact">S</button>
+      <button type="button" data-density="comfortable" aria-pressed="true" title="Comfortable">M</button>
+      <button type="button" data-density="large" aria-pressed="false" title="Large">L</button>
+    </div>
+    <button type="button" class="button button-quiet" data-shuffle>Shuffle</button>
+  </div>
+</div>
+
+{% if items %}
+  {% set matching = items | selectattr("score", "greaterthan", 0) | list %}
+  {% if query and not matching %}
+  <p class="notice" role="status">
+    No story matches those keywords. The full library is shown below, ranked with
+    the closest text matches first.
+  </p>
+  {% endif %}
+
+  <div
+    class="gallery"
+    data-gallery
+    data-seed="{{ seed }}"
+    data-query="{{ query }}"
+    data-magazine="{{ magazine }}"
+    data-issue="{{ issue }}"
+    data-total="{{ total }}"
+    data-page-size="{{ page_size }}"
+    data-density="comfortable">
+    {% for item in items %}
+      {% set card = item.card %}
+      {% include "partials/_card.html" %}
+    {% endfor %}
+  </div>
+  <div class="gallery-sentinel" data-gallery-sentinel aria-hidden="true"></div>
+  <p class="gallery-status muted" data-gallery-status></p>
+{% elif stats["stories"] == 0 %}
+  <div class="empty-state">
+    <h2>The library is empty</h2>
+    <p class="muted">Upload a finished story with the push client. New content appears here without a restart.</p>
+    <pre class="command"><code>python tools/push.py --story path/to/story_001</code></pre>
+  </div>
+{% else %}
+  <div class="empty-state">
+    <h2>No stories in this scope</h2>
+    <p class="muted">No story matches these filters.</p>
+    <a class="button" href="/">Clear search and filters</a>
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}<script type="module" src="/static/js/explore.js"></script>{% endblock %}

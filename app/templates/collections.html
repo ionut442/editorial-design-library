@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}My Library · Editorial Design Library{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>My Library</h1>
+    <p class="muted">{{ collections | length }} collection{{ "" if collections | length == 1 else "s" }}</p>
+  </div>
+  <div class="page-actions">
+    <button type="button" class="button" data-new-collection>New collection</button>
+  </div>
+</section>
+
+{% if collections %}
+<ul class="collection-grid">
+  {% for collection in collections %}
+  <li class="collection-card">
+    <a class="collection-link" href="/collections/{{ collection['id'] }}">
+      <span class="collection-covers" data-count="{{ collection['covers'] | length }}">
+        {% for cover in collection["covers"] %}
+        <img src="{{ cover }}" alt="" loading="lazy" decoding="async">
+        {% endfor %}
+        {% if not collection["covers"] %}<span class="collection-placeholder">No saved images</span>{% endif %}
+      </span>
+      <span class="collection-meta">
+        <span class="collection-name">{{ collection["name"] }}</span>
+        <span class="muted small">
+          {{ collection["item_count"] }} item{{ "" if collection["item_count"] == 1 else "s" }}
+          {% if collection["path"] | length > 1 %} · {{ collection["path"][:-1] | join(" / ") }}{% endif %}
+        </span>
+      </span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty-state">
+  <h2>No collections yet</h2>
+  <p class="muted">Create a collection, then use Save on any story or spread.</p>
+  <button type="button" class="button" data-new-collection>Create the first collection</button>
+</div>
+{% endif %}
+
+<dialog class="dialog" data-collection-dialog aria-labelledby="collection-dialog-title">
+  <form class="dialog-body" data-collection-form>
+    <header class="dialog-head">
+      <h2 id="collection-dialog-title" data-collection-dialog-title>New collection</h2>
+      <button type="button" class="icon-button" data-collection-cancel aria-label="Close">×</button>
+    </header>
+    <label class="field">
+      <span>Name</span>
+      <input type="text" name="name" maxlength="100" required autocomplete="off">
+    </label>
+    <label class="field">
+      <span>Inside</span>
+      <select name="parent_id">
+        <option value="">Top level</option>
+        {% for collection in collections %}
+        <option value="{{ collection['id'] }}">{{ collection["path"] | join(" / ") }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <footer class="dialog-foot">
+      <button type="button" class="button button-quiet" data-collection-cancel>Cancel</button>
+      <button type="submit" class="button">Create</button>
+    </footer>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}<script type="module" src="/static/js/collections.js"></script>{% endblock %}

@@ -167,3 +167,21 @@ def push(
         files=[("files", item) for item in files],
         headers={"Authorization": f"Bearer {token}"},
     )
+
+
+def seed_library(client: TestClient, tmp_path: Path, entries: list[dict]) -> list[dict]:
+    """Ingest several stories; each entry is forwarded to `make_story`."""
+    created = []
+    for index, entry in enumerate(entries):
+        options = {"story_id": f"demo-2026-01_story_{index + 1:03d}"}
+        options.update(entry)
+        metadata, files = make_story(tmp_path, **options)
+        response = push(client, metadata, files)
+        assert response.status_code == 201, response.text
+        created.append(metadata)
+    return created
+
+
+def csrf_header(client: TestClient) -> dict[str, str]:
+    """Sign-in must already have happened; reads the token from the shell."""
+    return {"X-CSRF-Token": csrf_from(client.get("/").text)}

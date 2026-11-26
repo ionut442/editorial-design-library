@@ -2,7 +2,9 @@
 {% block title %}Not found · Editorial Design Library{% endblock %}
 
 {% block content %}
-<h1>Not found</h1>
-<p class="lede">That story is not in the library. It may have been removed at the source.</p>
-<p><a href="/">&larr; Back to Explore</a></p>
+<div class="empty-state">
+  <h1>Not found</h1>
+  <p class="muted">That story or collection is not in the library. It may have been removed at the source.</p>
+  <a class="button" href="/">Back to Explore</a>
+</div>
 {% endblock %}

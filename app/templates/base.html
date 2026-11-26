@@ -1,23 +1,62 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
+  <meta name="csrf-token" content="{{ csrf_token }}">
   <title>{% block title %}Editorial Design Library{% endblock %}</title>
+  <script>
+    (function () {
+      var stored = null;
+      try { stored = localStorage.getItem("edl-theme"); } catch (error) {}
+      var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.dataset.theme = stored || (dark ? "dark" : "light");
+    })();
+  </script>
   <link rel="stylesheet" href="/static/css/app.css">
 </head>
-<body>
-  <header class="app-header">
-    <a class="brand" href="/">Editorial Design Library</a>
-    {% block header_actions %}{% endblock %}
+<body data-page="{{ page | default('page') }}">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">EDL</span>
+      <span class="brand-name">Editorial Design Library</span>
+    </a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/" {% if page == "explore" %}aria-current="page"{% endif %}>Explore</a>
+      <a href="/collections" {% if page in ("library", "collection") %}aria-current="page"{% endif %}>My Library</a>
+    </nav>
+    <div class="header-actions">
+      <button type="button" class="icon-button" data-theme-toggle aria-label="Switch colour theme">
+        <span aria-hidden="true">◐</span>
+      </button>
+      {% if csrf_token and page != "login" %}
+      <form method="post" action="/logout" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="button button-quiet button-small">Sign out</button>
+      </form>
+      {% endif %}
+    </div>
   </header>
-  <main class="app-main">
+
+  <main id="main" class="site-main">
     {% block content %}{% endblock %}
   </main>
-  <footer class="app-footer">
-    <span>Local build · provisional UI until M2</span>
+
+  <footer class="site-footer">
+    <span>Private library · no public sharing</span>
     <span>v{{ app_version }}</span>
   </footer>
+
+  <div class="toast-stack" data-toasts aria-live="polite" aria-atomic="false"></div>
+
+  {% if csrf_token and page != "login" %}
+    {% include "partials/_save_dialog.html" %}
+  {% endif %}
+
+  <script type="module" src="/static/js/theme.js"></script>
+  {% block scripts %}{% endblock %}
 </body>
 </html>

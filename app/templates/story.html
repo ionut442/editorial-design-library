@@ -1,41 +1,41 @@
 {% extends "base.html" %}
 {% block title %}{{ story["title"] }} · Editorial Design Library{% endblock %}
 
-{% block header_actions %}
-<form method="post" action="/logout" class="inline-form">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <button type="submit" class="button button-quiet">Sign out</button>
-</form>
-{% endblock %}
-
 {% block content %}
-<p class="breadcrumb"><a href="/">&larr; Explore</a></p>
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <a href="/">Explore</a>
+  <span aria-hidden="true">/</span>
+  <span>{{ story["magazine"] }}</span>
+</nav>
 
-<header class="story-header">
+<header class="story-head">
   <h1>{{ story["title"] }}</h1>
-  <p class="muted">
-    {{ story["magazine"] }} &middot; {{ story["issue"] }}
-    &middot; {{ spreads | length }} spread{{ "" if spreads | length == 1 else "s" }}
-    &middot; revision {{ story["revision"] }}
+  <p class="story-meta">
+    {{ story["magazine"] }} · {{ story["issue"] }}
+    {% if story["section"] %} · {{ story["section"] }}{% endif %}
+    · {{ spreads | length }} spread{{ "" if spreads | length == 1 else "s" }}
   </p>
-  {% if story["summary"] %}<p class="summary">{{ story["summary"] }}</p>{% endif %}
-  {% if story["byline"] or story["section"] %}
-  <p class="muted small">
-    {% if story["section"] %}{{ story["section"] }}{% endif %}
-    {% if story["section"] and story["byline"] %} &middot; {% endif %}
-    {% if story["byline"] %}{{ story["byline"] }}{% endif %}
-  </p>
-  {% endif %}
+  {% if story["summary"] %}<p class="story-summary">{{ story["summary"] }}</p>{% endif %}
+  {% if story["byline"] %}<p class="muted small">By {{ story["byline"] }}</p>{% endif %}
+
+  <div class="story-actions">
+    <button
+      type="button"
+      class="button"
+      data-save-story="{{ story['id'] }}"
+      data-save-title="{{ story['title'] }}">Save story</button>
+    <a class="button button-quiet" href="/api/items/{{ story['id'] }}/download">Download all spreads (ZIP)</a>
+  </div>
 </header>
 
 {% if keywords %}
-<section class="keywords" aria-label="Design keywords">
-  {% for category, items in keywords | groupby("category") %}
+<section class="keyword-section" aria-label="Design keywords">
+  {% for category, group in keywords | groupby("category") %}
   <div class="keyword-group">
     <h2>{{ category }}</h2>
     <ul class="chips">
-      {% for keyword in items %}
-      <li class="chip">{{ keyword["original"] }}</li>
+      {% for keyword in group %}
+      <li><a class="chip" href="/?q={{ keyword['original'] | urlencode }}">{{ keyword["original"] }}</a></li>
       {% endfor %}
     </ul>
   </div>
@@ -43,23 +43,68 @@
 </section>
 {% endif %}
 
-<section class="spreads">
+<section class="spreads" data-spreads aria-label="Spreads in reading order">
   {% for spread in spreads %}
-  <figure class="spread">
-    <img
-      src="/files/{{ story['id'] }}/{{ spread['spread_id'] }}"
-      alt="{{ story['title'] }} — spread {{ spread['position'] }}"
-      width="{{ spread['width'] }}"
-      height="{{ spread['height'] }}"
-      {% if not loop.first %}loading="lazy"{% endif %}>
-    <figcaption class="muted small">
-      Spread {{ spread["position"] }}
-      {% if spread["pages"] %} &middot; {{ spread["pages"] | page_label }}{% endif %}
-      &middot; {{ spread["width"] }}&times;{{ spread["height"] }}
-      &middot; {{ spread["size_bytes"] | filesize }}
-      &middot; <a href="/files/{{ story['id'] }}/{{ spread['spread_id'] }}">download</a>
+  <figure
+    class="spread"
+    data-spread-index="{{ loop.index0 }}"
+    data-src="/files/{{ story['id'] }}/{{ spread['spread_id'] }}"
+    data-caption="Spread {{ spread['position'] }}{% if spread['pages'] %} · {{ spread['pages'] | page_label }}{% endif %}">
+    <button type="button" class="spread-open" data-open-viewer aria-label="Open spread {{ spread['position'] }} full screen">
+      <img
+        src="/files/{{ story['id'] }}/{{ spread['spread_id'] }}"
+        alt="{{ story['title'] }} — spread {{ spread['position'] }}"
+        width="{{ spread['width'] }}"
+        height="{{ spread['height'] }}"
+        {% if not loop.first %}loading="lazy"{% endif %}
+        decoding="async">
+    </button>
+    <figcaption>
+      <span class="spread-label">
+        Spread {{ spread["position"] }}
+        {% if spread["pages"] %} · {{ spread["pages"] | page_label }}{% endif %}
+        · {{ spread["width"] }}×{{ spread["height"] }}
+      </span>
+      <span class="spread-tools">
+        <button
+          type="button"
+          class="button button-small button-quiet"
+          data-save-spread="{{ story['id'] }}:{{ spread['spread_id'] }}"
+          data-save-title="{{ story['title'] }} — spread {{ spread['position'] }}">Save spread</button>
+        <a class="button button-small button-quiet" href="/files/{{ story['id'] }}/{{ spread['spread_id'] }}" download>Download</a>
+      </span>
     </figcaption>
   </figure>
   {% endfor %}
 </section>
+
+<section class="similar" aria-labelledby="similar-heading">
+  <div class="section-head">
+    <h2 id="similar-heading">Similar layouts</h2>
+    <p class="muted small">{{ similar_total }} stor{{ "y" if similar_total == 1 else "ies" }} sharing design keywords</p>
+  </div>
+  {% if similar_items %}
+  <div
+    class="gallery"
+    data-gallery
+    data-endpoint="/api/items/{{ story['id'] }}/similar"
+    data-seed="{{ seed }}"
+    data-total="{{ similar_total }}"
+    data-page-size="12"
+    data-density="comfortable">
+    {% for item in similar_items %}
+      {% set card = item.card %}
+      {% include "partials/_card.html" %}
+    {% endfor %}
+  </div>
+  <div class="gallery-sentinel" data-gallery-sentinel aria-hidden="true"></div>
+  <p class="gallery-status muted" data-gallery-status></p>
+  {% else %}
+  <p class="empty-note">No close matches yet: no other story shares a design keyword with this one.</p>
+  {% endif %}
+</section>
+
+{% include "partials/_viewer.html" %}
 {% endblock %}
+
+{% block scripts %}<script type="module" src="/static/js/story.js"></script>{% endblock %}

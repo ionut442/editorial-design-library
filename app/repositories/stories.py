@@ -9,9 +9,29 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from typing import Sequence
 
 from app import db
 from app.models import StorySpec
+
+CARD_QUERY = """
+SELECT s.id, s.title, s.revision, s.updated_at,
+       i.label AS issue, m.name AS magazine,
+       (SELECT COUNT(*) FROM spreads sp
+         WHERE sp.story_id = s.id AND sp.deleted_at IS NULL) AS spread_count,
+       fs.spread_id AS first_spread_id, fs.width AS width, fs.height AS height
+FROM stories s
+JOIN issues i ON i.id = s.issue_id
+JOIN magazines m ON m.id = i.magazine_id
+LEFT JOIN spreads fs
+       ON fs.story_id = s.id
+      AND fs.deleted_at IS NULL
+      AND fs.position = (
+            SELECT MIN(position) FROM spreads
+            WHERE story_id = s.id AND deleted_at IS NULL
+          )
+WHERE s.deleted_at IS NULL
+"""
 
 
 def _ensure_magazine(
@@ -205,33 +225,29 @@ def list_versions(connection: sqlite3.Connection) -> list[sqlite3.Row]:
 def list_cards(connection: sqlite3.Connection) -> list[sqlite3.Row]:
     """One row per active story, with its first ordered spread as the card image."""
     return connection.execute(
-        """
-        SELECT s.id, s.title, s.revision, s.updated_at,
-               i.label AS issue, m.name AS magazine,
-               (SELECT COUNT(*) FROM spreads sp
-                 WHERE sp.story_id = s.id AND sp.deleted_at IS NULL) AS spread_count,
-               fs.spread_id AS first_spread_id, fs.width AS width, fs.height AS height
-        FROM stories s
-        JOIN issues i ON i.id = s.issue_id
-        JOIN magazines m ON m.id = i.magazine_id
-        LEFT JOIN spreads fs
-               ON fs.story_id = s.id
-              AND fs.deleted_at IS NULL
-              AND fs.position = (
-                    SELECT MIN(position) FROM spreads
-                    WHERE story_id = s.id AND deleted_at IS NULL
-                  )
-        WHERE s.deleted_at IS NULL
-        ORDER BY s.created_at DESC, s.id
-        """
+        CARD_QUERY + " ORDER BY s.created_at DESC, s.id"
     ).fetchall()
+
+
+def cards_by_ids(
+    connection: sqlite3.Connection, story_ids: Sequence[str]
+) -> dict[str, sqlite3.Row]:
+    """Cards for a set of ids, keyed by id, so callers keep their own order."""
+    if not story_ids:
+        return {}
+    placeholders = ",".join("?" for _ in story_ids)
+    rows = connection.execute(
+        CARD_QUERY + f" AND s.id IN ({placeholders})", tuple(story_ids)
+    ).fetchall()
+    return {row["id"]: row for row in rows}
 
 
 def get_story(connection: sqlite3.Connection, story_id: str) -> sqlite3.Row | None:
     return connection.execute(
         """
         SELECT s.id, s.title, s.summary, s.byline, s.section, s.revision,
-               s.created_at, s.updated_at, i.label AS issue, m.name AS magazine
+               s.created_at, s.updated_at, i.label AS issue, i.issue_key,
+               m.name AS magazine, m.slug AS magazine_slug
         FROM stories s
         JOIN issues i ON i.id = s.issue_id
         JOIN magazines m ON m.id = i.magazine_id
@@ -290,3 +306,27 @@ def library_stats(connection: sqlite3.Connection) -> sqlite3.Row:
               WHERE deleted_at IS NULL) AS image_bytes
         """
     ).fetchone()
+
+
+def magazine_tree(connection: sqlite3.Connection) -> list[dict]:
+    """Magazines and issues that currently have at least one active story."""
+    rows = connection.execute(
+        """
+        SELECT m.name, m.slug, i.label, i.issue_key
+        FROM magazines m
+        JOIN issues i ON i.magazine_id = m.id
+        WHERE EXISTS (
+            SELECT 1 FROM stories s
+            WHERE s.issue_id = i.id AND s.deleted_at IS NULL
+        )
+        ORDER BY m.name, i.label
+        """
+    ).fetchall()
+
+    magazines: dict[str, dict] = {}
+    for row in rows:
+        magazine = magazines.setdefault(
+            row["slug"], {"name": row["name"], "slug": row["slug"], "issues": []}
+        )
+        magazine["issues"].append({"label": row["label"], "key": row["issue_key"]})
+    return list(magazines.values())

@@ -91,6 +91,11 @@ def verify_csrf(request: Request, submitted: str | None) -> bool:
     return hmac.compare_digest(expected, submitted)
 
 
+def verify_csrf_header(request: Request) -> bool:
+    """CSRF check for JSON fetches, which send the token in a header."""
+    return verify_csrf(request, request.headers.get("x-csrf-token"))
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] != ["hash"]:

@@ -129,8 +129,10 @@ token is missing.
 
 | Route | Auth | Purpose |
 |---|---|---|
-| `GET /` | Session | Provisional gallery: first spread and spread count per story |
-| `GET /item/{story_id}` | Session | Story details: metadata, keywords, all spreads |
+| `GET /` | Session | Explore: gallery, search, filters, shuffle, density |
+| `GET /item/{story_id}` | Session | Story details, viewer, downloads, Similar layouts |
+| `GET /collections` | Session | My Library |
+| `GET /collections/{id}` | Session | Collection contents and subcollections |
 | `GET /files/{story_id}/{spread_id}` | Session | Private image delivery (`private, no-store`) |
 | `GET /login`, `POST /login`, `POST /logout` | CSRF on POST | Single-user sign-in |
 | `GET /health` | None | Health check |
@@ -139,5 +141,39 @@ Every authenticated HTML and image response sets `Cache-Control: private, no-sto
 images also send `X-Content-Type-Options: nosniff` and an `ETag` of the content
 hash.
 
-Search, filters, similar layouts and collection routes are not implemented yet
-(M4/M5) and are deliberately absent rather than stubbed.
+## Browser JSON API
+
+Session cookie required on every route. Mutations (`POST`, `PATCH`, `DELETE`)
+also require the session CSRF token in `X-CSRF-Token`, which pages expose in a
+`<meta name="csrf-token">` tag. The ingestion bearer token is not accepted here.
+
+| Method and route | Purpose |
+|---|---|
+| `GET /api/items?q=&seed=&magazine=&issue=&limit=&offset=` | Ranked library page: cards, total, `has_more` |
+| `GET /api/items/{id}/similar?seed=&limit=&offset=` | Similar layouts, current story excluded |
+| `GET /api/magazines` | Magazines and issues that contain active stories |
+| `GET /api/saved?story_id=&spread_id=` | Collections containing that story or spread, with item ids |
+| `GET /api/collections` | Flat collection list with paths, counts and covers |
+| `POST /api/collections` | Create `{name, parent_id?}` (409 for a duplicate sibling name) |
+| `PATCH /api/collections/{id}` | Rename `{name}` |
+| `DELETE /api/collections/{id}?confirm=subtree` | Delete a subtree; without `confirm` returns 409 with counts |
+| `GET /api/collections/{id}` | Collection, breadcrumb, children and saved items |
+| `POST /api/collections/{id}/items` | Save `{story_id, spread_id?}`; idempotent |
+| `DELETE /api/collections/{id}/items/{item_id}` | Remove one saved reference |
+| `POST /api/collections/{id}/items/reorder` | Persist `{item_ids}` in display order |
+| `POST /api/collections/{id}/items/transfer` | `{target_id, item_ids, mode: move|copy}` |
+| `GET /api/collections/{id}/export` | ZIP of the collection's images plus manifest |
+| `GET /api/items/{id}/download` | ZIP of every active spread plus manifest |
+
+Ranking rules and weights live in `app/services/search.py` and are described in
+`DEVELOPMENT_PLAN.md` section 4.1. Similarity is a weighted Jaccard score over
+design, format and subject keyword sets; a story with no shared design keyword is
+never presented as similar.
+
+## Backup and restore
+
+Operator tools, not HTTP routes: `tools/backup.py` copies the database with the
+SQLite online backup API and every referenced image, verifying SHA-256 checksums,
+and `tools/restore.py` restores into an empty directory after verifying the
+manifest, schema version and row counts. A remotely callable destructive restore
+is deliberately not exposed.

@@ -4,12 +4,14 @@ A private, single-user library of finished magazine stories for visual editorial
 inspiration. Stories arrive as final AVIF spreads plus metadata through an
 authenticated API and are browsed in the web UI.
 
-**Current state:** the application runs locally. M0's host checks on Altare were
-deferred by the owner (hosting issue), so the local build continues: the library
-schema, content-addressed image storage, the bearer-token ingestion API, the push
-client and a provisional gallery and story page are implemented and tested.
-Explore search, collections, the image viewer and the approved design system are
-later milestones; see `DEVELOPMENT_PLAN.md` and `PROGRESS.md`.
+**Current state:** the application is complete and runs locally. M0's host checks
+on Altare were deferred by the owner (hosting issue), so the build continued
+locally: library schema, content-addressed AVIF storage, bearer-token ingestion
+API, push client, ranked keyword search with synonyms and filters, Explore with
+infinite scroll and density controls, story details with a full-screen viewer,
+Similar layouts, nested collections with move/copy/reorder and ZIP export, and
+verified backup/restore tools. Host deployment is the remaining step; see
+`DEVELOPMENT_PLAN.md` and `PROGRESS.md` for status and limitations.
 
 Planning documents:
 
@@ -19,7 +21,8 @@ Planning documents:
 | `PRODUCT_SPEC.md` | Approved scope and exclusions |
 | `PROGRESS.md` | Milestone status with real test evidence |
 | `DATA_SCHEMA.md` | Canonical input, identity rules, tables, storage, limits |
-| `API.md` | Ingestion API and push-client reference |
+| `API.md` | Ingestion API, browser API and push-client reference |
+| `DESIGN_SYSTEM.md` | Design tokens, components, layout and interaction rules |
 | `DEPLOY.md` | Altare hosting facts and the persistence checklist (deferred) |
 | `AGENTS.md` | Working rules for development agents |
 
@@ -73,6 +76,25 @@ New content appears in the gallery immediately; no restart or redeploy. Identica
 uploads report `unchanged` and write nothing. See `API.md` for the HTTP contract
 and `DATA_SCHEMA.md` for the `story.json` format.
 
+## What the app does
+
+| Page | What it provides |
+|---|---|
+| Explore | Masonry gallery of first spreads, ranked keyword search with phrases and synonyms, magazine/issue filters, shuffle, density control, infinite scroll, save dialog |
+| Story | Metadata, clickable keywords, all spreads in reading order, full-screen viewer with zoom and keyboard navigation, per-spread and whole-story ZIP download, Similar layouts |
+| My Library | Nested collections with cover mosaics, item counts, rename, delete, subcollections, move/copy, manual reorder, collection-scoped search, ZIP export, missing-source placeholders |
+
+## Backup and restore
+
+```bash
+python tools/backup.py --data-dir ./data --output ./backups/2026-11-26
+python tools/restore.py --backup ./backups/2026-11-26 --data-dir ./restore-test --confirm
+```
+
+A backup contains a consistent SQLite copy, every referenced image and a manifest
+with counts and SHA-256 checksums. Restore refuses a non-empty target, verifies
+every checksum and compares the restored schema version and row counts.
+
 ## Tests
 
 ```bash
@@ -80,9 +102,12 @@ and `DATA_SCHEMA.md` for the `story.json` format.
 ```
 
 `tests/unit` covers configuration, password hashing, CSRF, text normalisation,
-metadata validation and content hashing. `tests/integration` drives the real ASGI
-app: sign-in, gallery and story pages, private image bytes, ingestion add/update/
-no-op/delete, rejection cases, limits, and survival of a simulated restart.
+metadata validation, content hashing and the ranking/similarity rules.
+`tests/integration` drives the real ASGI app: sign-in, gallery and story pages,
+private image bytes, ingestion add/update/no-op/delete, rejection cases, limits,
+restart survival, ranked search and filters, pagination, collections and their
+nesting, save/reorder/transfer, missing items, ZIP exports and a backup/restore
+round trip.
 
 ## Configuration
 
@@ -111,13 +136,14 @@ app/
   db.py              connections, transactions, migration runner
   auth.py            scrypt hashing, session and CSRF helpers
   models.py          ingestion value objects
-  repositories/      story SQL (upsert, tombstone, card and detail queries)
-  routes/            ingestion API (bearer token)
-  services/          storage, ingestion validation, hashing, text normalisation
-  templates/         Jinja pages
-  static/css/        shared styles (provisional until M2)
+  repositories/      story and collection SQL
+  routes/            pages, ingestion API, browser JSON API
+  services/          storage, ingestion, hashing, text, search, exports
+  templates/         Jinja pages and shared partials
+  static/css/        design tokens and components
+  static/js/         gallery, save dialog, viewer, page behaviour
 migrations/          forward-only SQL migrations
-tools/push.py        operator upload client
+tools/               push, backup and restore clients
 tests/               unit and integration tests
 ```
 

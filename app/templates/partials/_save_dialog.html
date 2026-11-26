@@ -1,0 +1,25 @@
+<dialog class="dialog" data-save-dialog aria-labelledby="save-dialog-title">
+  <div class="dialog-body">
+    <header class="dialog-head">
+      <h2 id="save-dialog-title">Save to collection</h2>
+      <button type="button" class="icon-button" data-save-close aria-label="Close">×</button>
+    </header>
+    <p class="muted dialog-subject" data-save-subject></p>
+
+    <div class="save-choices" data-save-choices>
+      <p class="muted">Loading collections…</p>
+    </div>
+
+    <div class="save-new">
+      <label class="field">
+        <span>New collection</span>
+        <input type="text" data-save-new-name maxlength="100" placeholder="Collection name" autocomplete="off">
+      </label>
+      <button type="button" class="button" data-save-new>Create and save</button>
+    </div>
+
+    <footer class="dialog-foot">
+      <button type="button" class="button button-quiet" data-save-close>Done</button>
+    </footer>
+  </div>
+</dialog>

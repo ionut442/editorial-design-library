@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}{{ collection["name"] }} · My Library{% endblock %}
+
+{% block content %}
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <a href="/collections">My Library</a>
+  {% for crumb in breadcrumb %}
+  <span aria-hidden="true">/</span>
+  {% if loop.last %}
+  <span>{{ crumb["name"] }}</span>
+  {% else %}
+  <a href="/collections/{{ crumb['id'] }}">{{ crumb["name"] }}</a>
+  {% endif %}
+  {% endfor %}
+</nav>
+
+<header class="page-head collection-head">
+  <div>
+    <h1>{{ collection["name"] }}</h1>
+    <p class="muted">{{ items | length }} item{{ "" if items | length == 1 else "s" }}{% if query %} matching “{{ query }}”{% endif %}</p>
+  </div>
+  <div class="page-actions">
+    <button type="button" class="button button-quiet" data-rename-collection data-name="{{ collection['name'] }}">Rename</button>
+    <button type="button" class="button button-quiet" data-new-subcollection>New subcollection</button>
+    <a class="button button-quiet" href="/api/collections/{{ collection['id'] }}/export">Export ZIP</a>
+    <button type="button" class="button button-danger" data-delete-collection data-name="{{ collection['name'] }}">Delete</button>
+  </div>
+</header>
+
+<form class="search-bar search-bar-narrow" method="get" action="/collections/{{ collection['id'] }}" role="search">
+  <label class="search-field">
+    <span class="visually-hidden">Search this collection</span>
+    <input type="search" name="q" value="{{ query }}" placeholder="Search within this collection" autocomplete="off">
+  </label>
+  <button class="button" type="submit">Search</button>
+  {% if query %}<a class="button button-quiet" href="/collections/{{ collection['id'] }}">Clear</a>{% endif %}
+</form>
+
+{% if children %}
+<section class="subcollections" aria-label="Subcollections">
+  <h2>Subcollections</h2>
+  <ul class="collection-grid">
+    {% for child in children %}
+    <li class="collection-card">
+      <a class="collection-link" href="/collections/{{ child['id'] }}">
+        <span class="collection-covers" data-count="{{ covers.get(child['id'], []) | length }}">
+          {% for cover in covers.get(child["id"], []) %}
+          <img src="{{ cover }}" alt="" loading="lazy" decoding="async">
+          {% endfor %}
+          {% if not covers.get(child["id"]) %}<span class="collection-placeholder">No saved images</span>{% endif %}
+        </span>
+        <span class="collection-meta">
+          <span class="collection-name">{{ child["name"] }}</span>
+          <span class="muted small">{{ counts.get(child["id"], 0) }} item{{ "" if counts.get(child["id"], 0) == 1 else "s" }}</span>
+        </span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if items %}
+<ul class="saved-grid" data-saved-items data-collection-id="{{ collection['id'] }}">
+  {% for item in items %}
+  <li class="saved-item{% if item['missing'] %} is-missing{% endif %}" data-item-id="{{ item['item_id'] }}">
+    {% if item["missing"] %}
+    <div class="saved-media saved-missing"><span>No longer available</span></div>
+    {% else %}
+    <a class="saved-media" href="{{ item['story_url'] }}">
+      <img src="{{ item['image_url'] }}" alt="{{ item['title'] }}" width="{{ item['width'] }}" height="{{ item['height'] }}" loading="lazy" decoding="async">
+    </a>
+    {% endif %}
+    <div class="saved-meta">
+      <a class="saved-title" href="{{ item['story_url'] }}">{{ item["title"] }}</a>
+      <span class="muted small">
+        {% if item["spread_id"] %}Single spread{% else %}Whole story{% endif %}
+        {% if item["missing"] %} · source removed{% endif %}
+      </span>
+    </div>
+    <div class="saved-actions">
+      {% if not loop.first %}<button type="button" class="icon-button" data-move-up aria-label="Move up">↑</button>{% endif %}
+      {% if not loop.last %}<button type="button" class="icon-button" data-move-down aria-label="Move down">↓</button>{% endif %}
+      {% if not item["missing"] %}
+      <button type="button" class="button button-small button-quiet" data-transfer-item>Move / copy</button>
+      {% endif %}
+      <button type="button" class="button button-small button-quiet" data-remove-item>Remove</button>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% elif query %}
+<div class="empty-state">
+  <h2>No matches in this collection</h2>
+  <p class="muted">Nothing saved here matches those keywords.</p>
+  <a class="button" href="/collections/{{ collection['id'] }}">Clear search</a>
+</div>
+{% else %}
+<div class="empty-state">
+  <h2>This collection is empty</h2>
+  <p class="muted">Save a whole story or a single spread from Explore or a story page.</p>
+  <a class="button" href="/">Browse the library</a>
+</div>
+{% endif %}
+
+<dialog class="dialog" data-rename-dialog aria-labelledby="rename-title">
+  <form class="dialog-body" data-rename-form>
+    <header class="dialog-head">
+      <h2 id="rename-title">Rename collection</h2>
+      <button type="button" class="icon-button" data-rename-cancel aria-label="Close">×</button>
+    </header>
+    <label class="field"><span>Name</span><input type="text" name="name" maxlength="100" required></label>
+    <footer class="dialog-foot">
+      <button type="button" class="button button-quiet" data-rename-cancel>Cancel</button>
+      <button type="submit" class="button">Save</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog class="dialog" data-subcollection-dialog aria-labelledby="subcollection-title">
+  <form class="dialog-body" data-subcollection-form>
+    <header class="dialog-head">
+      <h2 id="subcollection-title">New subcollection</h2>
+      <button type="button" class="icon-button" data-subcollection-cancel aria-label="Close">×</button>
+    </header>
+    <label class="field"><span>Name</span><input type="text" name="name" maxlength="100" required></label>
+    <footer class="dialog-foot">
+      <button type="button" class="button button-quiet" data-subcollection-cancel>Cancel</button>
+      <button type="submit" class="button">Create</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog class="dialog" data-transfer-dialog aria-labelledby="transfer-title">
+  <form class="dialog-body" data-transfer-form>
+    <header class="dialog-head">
+      <h2 id="transfer-title">Move or copy saved item</h2>
+      <button type="button" class="icon-button" data-transfer-cancel aria-label="Close">×</button>
+    </header>
+    <label class="field">
+      <span>Destination</span>
+      <select name="target_id" required>
+        {% for collection_entry in collections %}
+          {% if collection_entry["id"] != collection["id"] %}
+          <option value="{{ collection_entry['id'] }}">{{ collection_entry["path"] | join(" / ") }}</option>
+          {% endif %}
+        {% endfor %}
+      </select>
+    </label>
+    <fieldset class="field radio-row">
+      <legend>Action</legend>
+      <label><input type="radio" name="mode" value="move" checked> Move</label>
+      <label><input type="radio" name="mode" value="copy"> Copy</label>
+    </fieldset>
+    <footer class="dialog-foot">
+      <button type="button" class="button button-quiet" data-transfer-cancel>Cancel</button>
+      <button type="submit" class="button">Apply</button>
+    </footer>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}<script type="module" src="/static/js/collections.js"></script>{% endblock %}
