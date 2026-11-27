@@ -493,8 +493,9 @@ node: se-sto01.tryaltare.ai, public: true; http to the node port times out
 domain add (API + CLI, kind https and a): 422 "This port has no public address"
 port slots: limit 1, included 0, purchased 0 — a second port needs a bought slot
 power restart: allocation unchanged (still private)
-persistence: unverified — a redeploy of the same commit reuses the checkout, so it
-             was not a real code replacement
+persistence: verified — deploying d03a47c replaced the code (app/ and
+             requirements.txt mtimes moved to 03:51) while data/ was untouched:
+             library.sqlite3 and the probe file kept their mtimes and content
 ```
 
 The app therefore runs but cannot be opened in a browser yet; nothing has been
