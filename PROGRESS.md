@@ -473,3 +473,31 @@ collection create 201 · save story 201 · save spread 201 · CSRF-less POST 403
 export ZIP 200, 6493 bytes: 2 images + manifest.json
 backup: 4 stories, 7 spreads, 7 images · restore: counts and checksums verified
 ```
+
+## Hosted deployment attempt (27 November 2026)
+
+Altare hosting was reachable again, so the local build was pushed and deployed
+from `ionut442/editorial-design-library@main` with the `altr` CLI (0.8.1). The
+app now starts on the host. It is **not reachable**: the app's only port was
+provisioned on a private address, so no domain can be attached to it.
+
+```text
+push: b7f5b1d..d5793ad (4 local commits + the design pass), data/ and magazines/ excluded
+altr deploy: build ok, pip install from requirements.txt ok, "Live: d5793ad"
+startup log: Application startup complete; uvicorn on 0.0.0.0:$PORT
+variables: AUTH_ENABLED, SECURE_COOKIES, SESSION_SECRET, INGEST_TOKEN,
+           APP_PASSWORD_HASH set from a git-ignored .env.production; APP_ENV is
+           reserved by the host and rejected
+port: allocation 68179 = 172.31.21.124:26382 (private, ipAlias null)
+node: se-sto01.tryaltare.ai, public: true; http to the node port times out
+domain add (API + CLI, kind https and a): 422 "This port has no public address"
+port slots: limit 1, included 0, purchased 0 — a second port needs a bought slot
+power restart: allocation unchanged (still private)
+persistence: unverified — a redeploy of the same commit reuses the checkout, so it
+             was not a real code replacement
+```
+
+The app therefore runs but cannot be opened in a browser yet; nothing has been
+imported to the host, and the login flow has not been exercised there. Next step
+is on the host side: give the app a public port (Network → ports) or recreate the
+app, then import with `tools/import_magazines.py --url <address>`.
