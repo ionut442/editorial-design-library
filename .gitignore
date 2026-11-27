@@ -16,6 +16,7 @@ backups/
 
 # Source magazine content is copyrighted working material, kept local only
 magazines/
+screens/
 
 # Tooling
 .freebuff/

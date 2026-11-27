@@ -5,11 +5,13 @@ The processing pipeline writes this layout, which omits ids and a spread list:
 
     magazines/british-gq_2021-09/story_01_details-style/
         story.json
-        spread_01.jpg
-        spread_02.jpg
+        spread_01.avif
+        spread_02.avif
 
 `story.json` carries magazine, issue, title, section, byline, pages,
-spread_pages and keywords. This tool derives the canonical ingestion payload
+spread_pages and keywords. Spreads are AVIF, the pipeline's final format since
+November 2026; JPEG files in the same folder are still accepted. This tool
+derives the canonical ingestion payload
 (stable story and spread ids, ordered files, page numbers per spread) and uploads
 it through the same API as `tools/push.py`.
 

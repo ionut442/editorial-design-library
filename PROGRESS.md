@@ -372,6 +372,98 @@ full pytest suite: 138 passed (auth mode, open mode, JPEG ingestion, importer)
 - With `AUTH_ENABLED=1`, the previous password, session and token behaviour returns
   unchanged and remains covered by the existing tests.
 
+## UI redesign and story page order (26 November 2026)
+
+Owner direction: the interface looked basic and unpolished; `style-DESIGN.md`
+(a Pinterest-derived token extraction) was supplied as the target. The owner also
+specified the story page order: spreads first, then the two action buttons, then
+collapsible Details and Tags, then Similar layouts.
+
+### What changed
+
+- `app/static/css/app.css` rewritten on new tokens: warm canvas `#fef8f9`, white
+  surfaces, ink `#1c1012`, a single red accent `#e60023`, pill controls, 16px cards
+  and panels, one soft shadow, dark band footer, system-sans hierarchy. Dark theme
+  re-mapped to black surfaces with the pale-pink accent; its supplied canvas
+  `#757570` was darkened to `#161314` for body-text contrast.
+- `app/templates/story.html`: breadcrumb → spreads → **Save story** / **Download
+  all spreads (ZIP)** → `Details` disclosure (title, magazine · issue · section,
+  summary, byline) → `Tags` disclosure (keyword chips by category) → Similar
+  layouts. Both panels are native `<details>` and closed by default.
+- Explore gained an eyebrow line and a shorter search placeholder.
+- `DESIGN_SYSTEM.md` updated to the new tokens, components and story-page order.
+
+### Verification
+
+```text
+pytest -q: 138 passed, 1 third-party StarletteDeprecationWarning
+story DOM order: breadcrumb, spreads, story-actions, panel, panel, similar
+panels: "Details Wired UK · June 2021 · Features", "Tags 70 keywords"
+1280px viewport: main 1140px, search 4 columns, gallery 3 columns, no x-overflow
+preview (540px, light + dark): spreads, captions, pills, panels, footer render
+```
+
+Not verified: desktop screenshots (the preview panel captures at its docked
+width), 390/768/1440 px breakpoints, screen reader and contrast measurement.
+
+### Follow-up: square spreads, full-width layout, larger controls (26 Nov 2026)
+
+Owner follow-up on the first pass:
+
+1. Spread images lost their rounded corners (`.spread-open` radius 0, viewer
+   image radius removed) — the radius was clipping the page edges.
+2. The main wrapper is no longer capped at 1140px; `--gutter` supplies 100px side
+   padding (2rem ≤80rem, 1rem ≤42rem) and the header and footer use the same
+   gutter so all three align.
+3. Buttons and fields grew: `.button` 3.4rem/1.02rem/weight 700 (small 2.6rem),
+   `input`/`select` 3.4rem/1.05rem, icon buttons 3rem, segmented control and nav
+   pills enlarged to match.
+
+```text
+pytest -q: 138 passed, 1 third-party StarletteDeprecationWarning
+served CSS: --gutter 100px, spread radius 0, button min-height 3.4rem
+story page GET /item/wired-uk_2021-06_story_21: 200
+```
+
+Not verified: the 100px gutter at 1440+ px was measured from CSS, not seen in a
+screenshot; card-overlay buttons and the ≤42rem layout were not re-checked.
+
+## AVIF library (26 November 2026)
+
+The owner converted every spread to AVIF (1500px wide) and declared it the format
+from now on; `magazines/` was replaced, so the six issues were re-imported over
+the existing story ids. No code change was needed in the ingestion path — AVIF was
+already accepted end to end — only the importer and README wording changed.
+
+```text
+source: magazines/ — 6 issues, 93 story folders, 298 AVIF spreads, 65 MB
+validation: 298/298 pass AVIF sniffing (ftyp brand) and Pillow 13 decode,
+            largest file 595,575 bytes (limits: 8 MiB, 40M pixels)
+dry run: 93 payloads, 298 spreads, 0 page-count mismatches, 0 failures
+import: 93 updated, 0 added, 0 failed, revision 2 on every story
+library: 93 stories · 298 active spreads · 3 magazines · 6 issues
+storage: 298/298 active storage keys end .avif (0 .jpg)
+prune: 297 unreferenced .jpg deleted, 0 referenced keys missing; assets 594 → 297 files
+GET /files/wired-uk_2021-06_story_21/spread_01 → 200, image/avif, 290,867 bytes,
+    Cache-Control: private, no-store; recorded size 1500×1020
+story page: 4 spreads, all images decoded 1500×1020 in Chromium
+Explore: 40 cards, first images decoded 1500 px, search "black and white" → 93
+pytest -q after prune: 138 passed, 1 third-party StarletteDeprecationWarning
+```
+
+The 297 replaced JPEG assets (145.9 MB) that no spread referenced were deleted on
+the owner's instruction ("we only keep avif"); the prune was cross-checked against
+`spreads.storage_key` first — 297 referenced keys, 0 missing on disk, 297
+unreferenced files, all `.jpg` — leaving 297 AVIF files and 64 empty shard folders
+removed. `data/media` went from 203 MB to 64 MB. `magazines/wired-uk_2021-03/
+story_04_lets-get-real-about-deepfakes/compression_test/` holds seven comparison
+AVIFs in a subfolder; the importer reads only a story folder's top-level images, so
+they are ignored.
+
+Not verified: AVIF delivery over a hosted deployment (still deferred with M0),
+Safari/Firefox decoding, and collection references to spreads (save/move/export)
+were not re-tested after the revision bump.
+
 ## Live verification (earlier demo library, same server)
 
 ```text

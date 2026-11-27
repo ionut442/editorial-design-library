@@ -8,41 +8,6 @@
   <span>{{ story["magazine"] }}</span>
 </nav>
 
-<header class="story-head">
-  <h1>{{ story["title"] }}</h1>
-  <p class="story-meta">
-    {{ story["magazine"] }} · {{ story["issue"] }}
-    {% if story["section"] %} · {{ story["section"] }}{% endif %}
-    · {{ spreads | length }} spread{{ "" if spreads | length == 1 else "s" }}
-  </p>
-  {% if story["summary"] %}<p class="story-summary">{{ story["summary"] }}</p>{% endif %}
-  {% if story["byline"] %}<p class="muted small">By {{ story["byline"] }}</p>{% endif %}
-
-  <div class="story-actions">
-    <button
-      type="button"
-      class="button"
-      data-save-story="{{ story['id'] }}"
-      data-save-title="{{ story['title'] }}">Save story</button>
-    <a class="button button-quiet" href="/api/items/{{ story['id'] }}/download">Download all spreads (ZIP)</a>
-  </div>
-</header>
-
-{% if keywords %}
-<section class="keyword-section" aria-label="Design keywords">
-  {% for category, group in keywords | groupby("category") %}
-  <div class="keyword-group">
-    <h2>{{ category }}</h2>
-    <ul class="chips">
-      {% for keyword in group %}
-      <li><a class="chip" href="/?q={{ keyword['original'] | urlencode }}">{{ keyword["original"] }}</a></li>
-      {% endfor %}
-    </ul>
-  </div>
-  {% endfor %}
-</section>
-{% endif %}
-
 <section class="spreads" data-spreads aria-label="Spreads in reading order">
   {% for spread in spreads %}
   <figure
@@ -78,10 +43,57 @@
   {% endfor %}
 </section>
 
+<div class="story-actions">
+  <button
+    type="button"
+    class="button"
+    data-save-story="{{ story['id'] }}"
+    data-save-title="{{ story['title'] }}">Save story</button>
+  <a class="button button-quiet" href="/api/items/{{ story['id'] }}/download">Download all spreads (ZIP)</a>
+</div>
+
+<details class="panel" data-panel="details">
+  <summary>
+    <span class="panel-title">Details</span>
+    <span class="panel-hint">{{ story["magazine"] }} · {{ story["issue"] }}{% if story["section"] %} · {{ story["section"] }}{% endif %}</span>
+  </summary>
+  <div class="panel-body story-detail">
+    <h1 class="story-title">{{ story["title"] }}</h1>
+    <p class="story-meta">
+      {{ story["magazine"] }} · {{ story["issue"] }}
+      {% if story["section"] %} · {{ story["section"] }}{% endif %}
+      · {{ spreads | length }} spread{{ "" if spreads | length == 1 else "s" }}
+    </p>
+    {% if story["summary"] %}<p class="story-summary">{{ story["summary"] }}</p>{% endif %}
+    {% if story["byline"] %}<p class="story-byline">By {{ story["byline"] }}</p>{% endif %}
+  </div>
+</details>
+
+{% if keywords %}
+<details class="panel" data-panel="tags">
+  <summary>
+    <span class="panel-title">Tags</span>
+    <span class="panel-hint">{{ keywords | length }} keywords</span>
+  </summary>
+  <div class="panel-body keyword-section">
+    {% for category, group in keywords | groupby("category") %}
+    <div class="keyword-group">
+      <h2>{{ category }}</h2>
+      <ul class="chips">
+        {% for keyword in group %}
+        <li><a class="chip" href="/?q={{ keyword['original'] | urlencode }}">{{ keyword["original"] }}</a></li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endfor %}
+  </div>
+</details>
+{% endif %}
+
 <section class="similar" aria-labelledby="similar-heading">
   <div class="section-head">
     <h2 id="similar-heading">Similar layouts</h2>
-    <p class="muted small">{{ similar_total }} stor{{ "y" if similar_total == 1 else "ies" }} sharing design keywords</p>
+    <p class="muted">{{ similar_total }} stor{{ "y" if similar_total == 1 else "ies" }} sharing design keywords</p>
   </div>
   {% if similar_items %}
   <div

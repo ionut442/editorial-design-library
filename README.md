@@ -77,9 +77,10 @@ python tools/import_magazines.py --dry-run
 python tools/import_magazines.py --url http://127.0.0.1:8000
 ```
 
-It reads `magazines/<issue>/<story>/story.json` plus the spread JPEGs or AVIFs and
-uploads each story through the ingestion API. Re-running updates the same ids and
-reports `unchanged` when nothing changed.
+It reads `magazines/<issue>/<story>/story.json` plus the spread images and uploads
+each story through the ingestion API. Spreads are AVIF (the pipeline's output
+format since November 2026); JPEG is still accepted. Re-running updates the same
+ids and reports `unchanged` when nothing changed.
 
 Canonical folders (with an explicit `id` and `spreads` list) use the push client:
 
