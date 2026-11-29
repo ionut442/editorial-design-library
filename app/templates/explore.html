@@ -54,10 +54,20 @@
     {{ total }} stor{{ "y" if total == 1 else "ies" }}{% if query %} matching “{{ query }}”{% endif %}
   </p>
   <div class="toolbar-actions">
-    <div class="segmented" role="group" aria-label="Gallery density" data-density-group>
-      <button type="button" data-density="compact" aria-pressed="false" title="Compact">S</button>
-      <button type="button" data-density="comfortable" aria-pressed="true" title="Comfortable">M</button>
-      <button type="button" data-density="large" aria-pressed="false" title="Large">L</button>
+    <div class="size-control" role="group" aria-label="Card size">
+      <button type="button" class="size-step" data-size-step="-100" aria-label="Smaller cards">−</button>
+      <label class="visually-hidden" for="card-size">Card size</label>
+      <input
+        id="card-size"
+        class="size-slider"
+        type="range"
+        min="100"
+        max="1500"
+        step="25"
+        value="275"
+        data-card-size>
+      <output for="card-size" class="size-value" data-card-size-value>275 px</output>
+      <button type="button" class="size-step" data-size-step="100" aria-label="Larger cards">+</button>
     </div>
     <button type="button" class="button button-quiet" data-shuffle>Shuffle</button>
   </div>
@@ -80,8 +90,7 @@
     data-magazine="{{ magazine }}"
     data-issue="{{ issue }}"
     data-total="{{ total }}"
-    data-page-size="{{ page_size }}"
-    data-density="comfortable">
+    data-page-size="{{ page_size }}">
     {% for item in items %}
       {% set card = item.card %}
       {% include "partials/_card.html" %}

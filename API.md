@@ -145,7 +145,7 @@ the route is open and `/login` redirects to the gallery.
 
 | Route | Auth | Purpose |
 |---|---|---|
-| `GET /` | Session if enabled | Explore: gallery, search, filters, shuffle, density |
+| `GET /` | Session if enabled | Explore: gallery, search, filters, shuffle, card size |
 | `GET /item/{story_id}` | Session if enabled | Story details, viewer, downloads, Similar layouts |
 | `GET /collections` | Session if enabled | My Library |
 | `GET /collections/{id}` | Session if enabled | Collection contents and subcollections |

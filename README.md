@@ -9,7 +9,7 @@ real issues in `magazines/` (93 stories, 298 spreads, 6,044 keywords). M0's host
 checks on Altare were deferred by the owner (hosting issue), so the build
 continued locally: library schema, content-addressed image storage, ingestion API
 and push/importer clients, ranked keyword search with synonyms and filters,
-Explore with infinite scroll and density controls, story details with a
+Explore with infinite scroll and a card-size slider, story details with a
 full-screen viewer, Similar layouts, nested collections with move/copy/reorder
 and ZIP export, and verified backup/restore tools. Sign-in is disabled by default
 at the owner's request for this local phase; `AUTH_ENABLED=1` restores it. Host
@@ -98,7 +98,11 @@ and `DATA_SCHEMA.md` for the `story.json` format.
 
 | Page | What it provides |
 |---|---|
-| Explore | Masonry gallery of first spreads, ranked keyword search with phrases and synonyms, magazine/issue filters, shuffle, density control, infinite scroll, save dialog |
+| Explore | Masonry gallery of first spreads, ranked keyword search with phrases and synonyms, magazine/issue filters, shuffle, card-size slider (100–1500px), infinite scroll, save dialog |
+
+Every page header carries a − / + interface-size control (100%–250%) next to the
+theme toggle; it scales type, padding, controls and cards together and remembers
+the choice.
 | Story | Metadata, clickable keywords, all spreads in reading order, full-screen viewer with zoom and keyboard navigation, per-spread and whole-story ZIP download, Similar layouts |
 | My Library | Nested collections with cover mosaics, item counts, rename, delete, subcollections, move/copy, manual reorder, collection-scoped search, ZIP export, missing-source placeholders |
 

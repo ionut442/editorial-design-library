@@ -102,8 +102,7 @@
     data-endpoint="/api/items/{{ story['id'] }}/similar"
     data-seed="{{ seed }}"
     data-total="{{ similar_total }}"
-    data-page-size="12"
-    data-density="comfortable">
+    data-page-size="12">
     {% for item in similar_items %}
       {% set card = item.card %}
       {% include "partials/_card.html" %}

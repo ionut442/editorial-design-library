@@ -502,3 +502,319 @@ The app therefore runs but cannot be opened in a browser yet; nothing has been
 imported to the host, and the login flow has not been exercised there. Next step
 is on the host side: give the app a public port (Network → ports) or recreate the
 app, then import with `tools/import_magazines.py --url <address>`.
+
+## Second library import — 35 new issue folders (28 November 2026)
+
+The owner added more processed issues in `magazines/28 nov` and asked for them to
+be taken out of that folder and added to the app's database.
+
+### Source check
+
+```text
+35 issue folders · 33 populated · 515 story folders · 1,561 AVIF spreads
+2 empty folders: mens-health-uk_2026-11, new-scientist-usa_2026-11-21 (no story.json)
+0 folders missing story.json, 0 without images, 0 image/spread_pages mismatches,
+0 unknown files, every story has magazine/issue/title
+```
+
+The two empty folders were left where they are (`magazines/28 nov/`) and not
+imported; nothing was deleted. The 33 populated folders were moved with `mv` into
+`magazines/<issue>/`. Folder names are unchanged, so story ids stay
+`<issue-folder>_story_<n>` and no existing id was affected (the second set is
+2026-era and does not share a folder name with the six 2021–19 issues).
+
+### Import
+
+The app was already running on `127.0.0.1:8765` against `data/`; no restart or
+code change was needed.
+
+```text
+dry run: 608 payloads, 1,859 spreads, 0 failed
+import:  515 added, 0 updated, 93 unchanged, 0 failed, 1,859 spreads (exit 0)
+db after: 608 stories · 1,859 spreads · 39 issues · 29 magazines · 39,695 keyword rows
+```
+
+The 93 older stories were re-posted and came back `unchanged` by content hash,
+which also re-confirms idempotency.
+
+### Verification
+
+| Check | Expected | Actual | Result |
+|---|---|---|---|
+| Story folders vs rows | 608 = 608 | 608 — 608 | PASS |
+| Spreads per story | Match every source folder | 0 mismatches over 608 stories | PASS |
+| Referenced images on disk | None missing | 1,859 active keys, 0 missing | PASS |
+| Page ranges recorded | All spreads | 1,859 of 1,859 | PASS |
+| Media files | Content-addressed, deduped | 1,770 AVIF for 1,859 referenced keys | PASS |
+| Image delivery | 200 AVIF, private | `elle-canada_2026-10_story_01/spread_01` → 200 `image/avif` 282,020 B, `private, no-store` | PASS |
+| App after import | Serves new content | `/` 200, `/api/items?limit=1` 200, `/health` 200 | PASS |
+| Browser pass | Cards render | Not run after this import | NOT VERIFIED |
+
+Not verified: nothing was opened in a browser after this import, so the new cards
+were not seen; `pytest` was not rerun because no application code changed.
+
+### Source metadata observations (no action taken)
+
+- `gq-uk_2026-10` carries `"magazine": "British GQ"`, so it joins the British GQ
+  row (4 issues) rather than a separate GQ UK row.
+- `fhm-uk_2026-10` and `fhm-us_2026-10` carry `"FHM UK"` / `"FHM US"` while
+  `fhm-usa_2026-11` carries `"FHM USA"`, so FHM US and FHM USA are two magazine
+  rows. Normalising them is a product decision, not done here.
+- Four 2026 issue pairs overlap in content by title (e.g. FHM Australia 2026-10 and
+  FHM New Zealand 2026-10), which is expected from the shared source features.
+
+`magazines/28 nov/` now holds only the two empty issue folders.
+
+---
+
+## Third library import — `magazines/NEW` drop (28 November 2026)
+
+From now on the owner drops new issues in `magazines/NEW/`; they are moved out to
+`magazines/` and imported from there, so the importer continues to read a single
+tree and story ids stay `<issue-folder>_story_<n>`.
+
+### Source
+
+`magazines/NEW/` held 23 issue folders: 17 complete, 4 with spreads but no
+`story.json`, 2 empty. No folder name collided with the 39 existing issues, so
+nothing was overwritten and no id changed.
+
+- Complete, moved to `magazines/` and imported (17 issues, 256 stories, 771
+  spreads): `esquire-uk_2024-winter`, `tie-the-knot-scotland_2026-12_2027-01`,
+  `wired-usa_2023-12_2024-01`, `wired-usa_2024-03-04`, `wired-usa_2024-05-06`,
+  `wired-usa_2024-07-08`, `wired-usa_2024-11-12`, `wired-usa_2025-01-02`,
+  `wired-usa_2025-03-04`, `wired-usa_2025-05-06`, `wired-usa_2025-07-08`,
+  `womens-health-uk_2022-09`, `womens-health-uk_2024-03`,
+  `womens-health-uk_2025-05`, `womens-health-uk_2025-06`,
+  `womens-health-usa_2023-04`, `womens-health-usa_2025-fall`.
+- Left in `magazines/NEW/` because their pipeline run did not finish:
+  - `wired-usa_2024-09-10` (13 stories, 43 spreads), `wired-usa_2025-09-10`
+    (13 stories, 40 spreads), `wired-usa_2025-11-12` (11 stories, 39 spreads),
+    `womens-health-uk_2025-04` (14 stories, 45 spreads) — every story folder has
+    AVIF spreads but no `story.json`. `_work/stories_plan.json` has title,
+    section, byline and pages, but no magazine, issue, keywords or
+    `spread_pages`, so importing them would mean inventing metadata. Nothing was
+    built to convert those plans; re-run the pipeline's finalise step instead.
+  - `mens-health-uk_2026-11`, `new-scientist-usa_2026-11-21` — still empty.
+
+### Import
+
+The app was already running on `127.0.0.1:8765` against `data/`; no restart or
+code change was needed. `tools/import_magazines.py` was used unchanged.
+
+```text
+dry run:  864 payloads, 2,630 spreads, 0 failed
+import:   the whole-tree run exceeded the 295 s command cap after 515 of 864
+          payloads (49 new stories committed); it was restarted and completed:
+          207 added, 0 updated, 657 unchanged, 0 failed, 2,630 spreads (exit 0)
+db after: 864 stories · 2,630 spreads · 56 issues · 31 magazines · 55,193 keyword rows
+```
+
+The 49 rows from the interrupted run came back `unchanged` on the restart, which
+again demonstrates idempotency by content hash.
+
+### Verification
+
+| Check | Expected | Actual | Result |
+|---|---|---|---|
+| Story folders vs rows | 864 = 864 | 256 new source stories, 256 rows present, 0 missing | PASS |
+| Spreads per story | Match every source folder | 0 mismatches over the 256 new stories (771 spreads) | PASS |
+| Referenced images on disk | None missing | 2,630 active keys, 0 missing | PASS |
+| Page ranges recorded | All spreads | 2,630 of 2,630 | PASS |
+| Media files | Content-addressed, deduped | 2,535 AVIF for 2,630 referenced keys | PASS |
+| Image delivery | 200 AVIF, private | `womens-health-usa_2025-fall_story_01/spread_01` → 200 `image/avif` 136,559 B; `tie-the-knot-scotland_2026-12_2027-01_story_01/spread_01` → 200 | PASS |
+| App after import | Serves new content | `/` 200, `/api/items?limit=1` 200, `/health` 200 | PASS |
+| Browser pass | Cards render | Not run after this import | NOT VERIFIED |
+
+Not verified: nothing was opened in a browser after this import, so the new
+cards were not seen; `pytest` was not rerun because no application code changed.
+
+### Source metadata observations (no action taken)
+
+- New magazine rows appeared for `Tie the Knot Scotland` and `Wired USA`,
+  taking the library from 29 to 31 magazines.
+- `womens-health-uk_2022-09` and `womens-health-uk_2024-03` are older issues of a
+  magazine that previously only had 2026 issues; they sit in the same row, so
+  the issue list for Women's Health UK is now non-contiguous by year. Expected.
+- The 2022–2025 Wired USA issues imported here are US editions; the six older
+  `wired-uk_2021-*` issues remain a separate magazine row.
+
+### Follow-up — the four unfinished issues imported from their plans (same day)
+
+The owner chose, when asked, to import the four issues whose pipeline run stopped
+before writing `story.json`, using derived metadata, and to delete the two empty
+placeholder folders. Both were done.
+
+`story.json` was rebuilt for all 51 stories from `<issue>/_work/stories_plan.json`:
+
+- `magazine` / `issue` from the issue folder, using the labels the library already
+  uses (`Wired USA` · September / October 2024 · September / October 2025 ·
+  November / December 2025; `Women's Health UK` · April 2025).
+- `title`, `section`, `byline`, `pages`, `confidence` copied from the plan.
+- `spread_pages` derived as facing pairs (left-hand page rounded down, e.g.
+  `[49,50,51]` → `[[48,49],[50,51]]`), which reproduces the pipeline's own output
+  exactly for already-imported issues. The rule yields the exact number of
+  spreads on disk for 51 of 51 stories, so no page range was guessed.
+- `summary` and **`keywords` are empty** — they were never produced for these
+  issues, so these 51 stories are not reachable through keyword search. This is
+  the cost of importing them now instead of re-running finalise.
+- Each written `story.json` carries `"derived_from": "_work/stories_plan.json
+  (finalise step not run)"` so its provenance survives.
+- Every plan entry was cross-checked against its folder name (51/51 matched)
+  before anything was written.
+
+```text
+import: 13 + 13 + 11 + 14 added, 0 updated, 0 failed, 167 spreads (4 runs, exit 0 each)
+db after: 915 stories · 2,797 spreads · 60 issues · 31 magazines · 55,193 keyword rows
+```
+
+| Check | Expected | Actual | Result |
+|---|---|---|---|
+| Story folders vs rows | 51 = 51 | 51 rows, 0 missing | PASS |
+| Spreads per story | Match every folder | 0 mismatches over 167 spreads | PASS |
+| Page ranges recorded | All 51 stories | 0 stories with a spread lacking pages | PASS |
+| Referenced images on disk | None missing | 2,797 active keys, 0 missing | PASS |
+| Image delivery | 200 AVIF | 3 sampled stories → 200 `image/avif` (204,424 / 122,757 / 224,246 B) | PASS |
+| App after import | Serves new content | `/api/items` 200, `?q=wired` 200 | PASS |
+| Summaries | Present | Absent for 51 of 51 — by design, see above | ACCEPTED |
+| Browser pass | Cards render | Not run | NOT VERIFIED |
+
+`magazines/NEW/` is now empty and remains the drop point for future issues.
+
+Not verified: the site was not opened in a browser after this import, so those
+cards and the blank summaries are unviewed in the UI; `pytest` was not rerun
+because no application code changed.
+
+---
+
+## Explore card-size slider (29 November 2026)
+
+Owner: the S / M / L density buttons "are almost not different"; replace them with a
+− / + slider covering roughly 100px to 1500px per card, still responsive, so a
+small size packs many cards per row and a large size drops to one.
+
+### Cause of the flat S/M/L
+
+`.gallery { columns: 3 var(--card-min) }` set **both** a column count and a column
+width. With a count present the browser treats it as the maximum, so the gallery
+stayed at three columns whatever the density was; only the column width moved
+(11rem / 17rem / 24rem), which is why the three settings looked alike.
+
+### What changed
+
+- `app/templates/explore.html`: the `segmented` group is replaced by a
+  `.size-control` — `−` button, `<input type="range" min="100" max="1500"
+  step="25" value="275">`, a live `NNN px` readout, `+` button. The gallery
+  element no longer carries `data-density`.
+- `app/static/js/explore.js`: `setDensity()` is replaced by `setCardSize()`. It
+  sets an inline `--card-size` on the gallery, updates the slider, readout and
+  `aria-valuetext`, clamps to 100–1500 in 25px steps and stores the value as
+  `localStorage["edl-card-size"]`. The − / + buttons move 100px per click.
+- `app/static/css/app.css`: `.gallery` now uses `--card-size` (default 275px) with
+  `columns: var(--card-size)` and **no** column-count cap, so the column count
+  follows the width. The gap scales with the card (`clamp(6px, 7% of the size,
+  24px)`) and card margins follow the same gap. The `@media (max-width: 42rem)`
+  one-column lock is removed (the slider governs at every width); the slider
+  shortens and the px readout hides there. A `@container (max-width: 200px)` rule
+  hides the spread-count badge and shrinks the Save button once cards get tiny.
+  `--card-min` and the `.segmented` styles are deleted.
+- `app/templates/story.html`: the unused `data-density` attribute on the Similar
+  layouts gallery is gone.
+- `README.md`, `API.md`, `DESIGN_SYSTEM.md`: density wording replaced by the card
+  size slider and the new `--card-size` / `edl-card-size` rules.
+
+### Verification
+
+`pytest -q`: 138 passed, 1 third-party StarletteDeprecationWarning.
+
+Served page and assets after the change (no restart needed): the toolbar renders
+`data-size-step="-100"`, the range with `min 100 / max 1500`, the readout and
+`data-size-step="100"`; the served CSS has `columns: var(--card-size)` and the
+container query; the served JS has `setCardSize` and `edl-card-size`.
+
+Measured in Chromium through the local preview (fresh, cache-free tab):
+
+| Check | Expected | Actual | Result |
+|---|---|---|---|
+| 100px at 1440 viewport | Many per row | 11 cards per row, card 106px, gap 7px | PASS |
+| 275px at 1440 viewport | A few per row | 4 cards per row, card 291px, gap 19.25px | PASS |
+| 1500px at 1440 viewport | One per row | 1 card per row, card 1223px (full width), gap 24px | PASS |
+| Readout | Follows the slider | `100 px` / `275 px` / `1500 px` | PASS |
+| − / + buttons | 100px steps, clamped | `+` from 1480 → 1500; at 100 `−` stays 100 | PASS |
+| Persistence | Survives reload | `localStorage["edl-card-size"]` = last value | PASS |
+| Tiny cards | Overlay still usable | badge `display: none`, Save 26px tall, inside the card | PASS |
+| 390px viewport | Still responsive | 100px → 3 per row (109px), 275px → 1 per row, no horizontal overflow | PASS |
+| Horizontal overflow at 1440 | None | none | PASS |
+| Full suite | All pass | 138 passed | PASS |
+
+Not verified: no screenshot was taken, so the slider's visual styling (its own
+track/thumb against the pill background) was measured through computed styles and
+geometry only, and the appearance at intermediate sizes is unviewed. Container
+queries were exercised in Chromium only; Firefox and Safari are untested. A stale
+`edl-density` key may remain in `localStorage` from the old control; it is ignored
+and not cleaned up. The toolbar was not checked in dark theme.
+
+---
+
+## Interface size control (29 November 2026)
+
+Owner: next to the theme toggle, a − / + control that enlarges the whole UI
+proportionally — fonts, padding, buttons, fields, tags — from the current size up
+to much larger.
+
+### Approach
+
+CSS `zoom` was tried first and rejected with evidence: on a 1440px window at
+`zoom: 2` the media queries still reported the unzoomed viewport (`(max-width:
+80rem)` stayed false), so the responsive rules never engaged while the layout
+width halved around a fixed 100px gutter — the page lost usable width instead of
+scaling. Instead the **root font size** is scaled (`font-size: calc(16px *
+var(--ui-scale, 1))`) and the few pixel-based layout tokens were converted to rem,
+so every size driven by rem grows together and the layout reflows normally.
+
+- `--ui-scale` runs from 1 to 2.5 in 0.25 steps (100%–250%), set by
+  `app/static/js/ui-scale.js` from the header's `− 100% +` control, stored in
+  `localStorage["edl-ui-scale"]`, applied by an inline head script before first
+  paint (no flash), and clamped with the buttons disabled at either end.
+- Converted for scaling: `--radius-sm`/`--radius`/`--radius-lg` (10/16/22px →
+  0.625/1/1.375rem), `--gutter` (100px → 6.25rem), the gallery `--card-size`
+  default (275px → 17.1875rem) and card gap (6/24px → 0.375/1.5rem), the
+  small-card container threshold (200px → 12.5rem), and `body { font-size: 16px }`
+  → `1rem`. `explore.js` now writes the card size in rem so cards scale too.
+- `.site-header` gained `flex-wrap: wrap`; `.site-main` became a container and the
+  search bar reflows through `@container` rules at 60rem/42rem. Container queries
+  resolve rem against the root size, so they fire when the type is large relative
+  to the window — media queries cannot, since they always resolve at 16px.
+- `base.html`: the control sits left of the theme toggle in `.header-actions`;
+  `.ui-zoom` styles were added beside `.icon-button`.
+
+### Verification
+
+`pytest -q`: 138 passed, 1 third-party StarletteDeprecationWarning.
+
+Measured in Chromium on a fresh cache-free tab at a 1440×900 viewport (scale set
+through the real buttons):
+
+| Check | Expected | Actual | Result |
+|---|---|---|---|
+| 100% (default) | Layout exactly as before | root 16px, header 80px, search bar 4 columns, card 291px | PASS |
+| 150% | Everything 1.5× | root 24px, card 547px, submit button 54→82px, badge 11.2→16.8px | PASS |
+| Tag chips at 150% | Chip type and padding grow | 12.8→19.2px font, 30→44px tall, padding 4.8/12.5 → 7.2/18.7px | PASS |
+| 200% | Still fits the window | root 32px, search bar 1 column, no horizontal overflow | PASS |
+| 250% (max) | Clamped, still fits | root 40px, `+` disabled, no overflow | PASS |
+| 100% (min) | Clamped | `−` disabled, root back to 16px | PASS |
+| Reload / other pages | Value kept | 150% survived reload and the story page; 100% back after three `−` | PASS |
+| Library page | Scales without overflow | no overflow at 1 / 1.5 / 2 / 2.5 | PASS |
+| 390px viewport | Control reachable, no overflow | no overflow at 1 / 1.5 / 2; control inside the header | PASS |
+| Console | No errors | none | PASS |
+
+At 250% the header wraps to three rows (368px tall at 1440px, 332px at 200% on a
+390px window) because the three header groups no longer share a line.
+
+Not verified: no screenshot was taken, so the control's appearance and how the
+wrapped header looks at 200–250% were judged by geometry (heights, widths,
+overflow) and not by eye. Firefox and Safari were not tested, and they resolve
+container queries and rem root sizes independently. The full-screen viewer,
+dialogs and the collection save flow were not re-checked at large sizes. The
+sticky header taking up a large share of a phone viewport at 200%+ is a known
+trade-off, not fixed here.

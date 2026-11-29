@@ -10,7 +10,9 @@ if (galleryElement) {
   const issueSelect = document.querySelector("[data-filter-issue]");
   const count = document.querySelector("[data-result-count]");
   const emptyNote = document.querySelector("[data-empty-note]");
-  const densityGroup = document.querySelector("[data-density-group]");
+  const sizeSlider = document.querySelector("[data-card-size]");
+  const sizeValue = document.querySelector("[data-card-size-value]");
+  const sizeSteps = document.querySelectorAll("[data-size-step]");
   const shuffleButton = document.querySelector("[data-shuffle]");
   const sentinel = document.querySelector("[data-gallery-sentinel]");
 
@@ -111,30 +113,51 @@ if (galleryElement) {
     apply(state(), { seed: randomSeed() });
   });
 
-  function setDensity(value) {
-    galleryElement.dataset.density = value;
-    densityGroup?.querySelectorAll("[data-density]").forEach((button) => {
-      button.setAttribute("aria-pressed", String(button.dataset.density === value));
-    });
+  const CARD_SIZE_KEY = "edl-card-size";
+  const CARD_SIZE_MIN = 100;
+  const CARD_SIZE_MAX = 1500;
+  const CARD_SIZE_STEP = 25;
+
+  function clampCardSize(value) {
+    const number = Math.round(Number(value) / CARD_SIZE_STEP) * CARD_SIZE_STEP;
+    const clamped = Math.min(CARD_SIZE_MAX, Math.max(CARD_SIZE_MIN, number));
+    return Number.isFinite(clamped) ? clamped : CARD_SIZE_MIN;
+  }
+
+  function setCardSize(value, { store = true } = {}) {
+    const size = clampCardSize(value);
+    /* rem, not px, so the cards grow with the interface-size control too. */
+    galleryElement.style.setProperty("--card-size", `${size / 16}rem`);
+    if (sizeSlider) {
+      sizeSlider.value = String(size);
+      sizeSlider.setAttribute("aria-valuetext", `${size} pixels`);
+    }
+    if (sizeValue) sizeValue.textContent = `${size} px`;
+    if (!store) return;
     try {
-      localStorage.setItem("edl-density", value);
+      localStorage.setItem(CARD_SIZE_KEY, String(size));
     } catch (error) {
       /* ignore unavailable storage */
     }
   }
 
-  densityGroup?.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-density]");
-    if (button) setDensity(button.dataset.density);
-  });
+  sizeSlider?.addEventListener("input", () => setCardSize(sizeSlider.value));
+  sizeSlider?.addEventListener("change", () => setCardSize(sizeSlider.value));
 
-  let storedDensity = null;
-  try {
-    storedDensity = localStorage.getItem("edl-density");
-  } catch (error) {
-    storedDensity = null;
+  for (const button of sizeSteps) {
+    button.addEventListener("click", () => {
+      const current = Number(sizeSlider?.value) || 275;
+      setCardSize(current + Number(button.dataset.sizeStep));
+    });
   }
-  if (storedDensity) setDensity(storedDensity);
+
+  let storedCardSize = null;
+  try {
+    storedCardSize = localStorage.getItem(CARD_SIZE_KEY);
+  } catch (error) {
+    storedCardSize = null;
+  }
+  if (storedCardSize) setCardSize(storedCardSize, { store: false });
 
   window.addEventListener("popstate", () => {
     const params = new URLSearchParams(window.location.search);

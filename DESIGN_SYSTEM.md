@@ -38,7 +38,7 @@ All tokens are CSS custom properties on `:root`, overridden by
 | Depth | `--shadow` (single lift), `--shadow-soft` (cards, search field) |
 | Space | `--space-1` … `--space-5` (0.4 → 3rem) |
 | Type | `--font-sans` / `--font-display` (system UI stack), `--font-mono` |
-| Layout | `--gutter` (100px side padding; 2rem ≤80rem, 1rem ≤42rem), `--card-min` (gallery density) |
+| Layout | `--gutter` (6.25rem side padding; 2rem ≤80rem, 1rem ≤42rem), `--card-size` (gallery card width, 100–1500px), `--ui-scale` (interface size, 1–2.5) |
 
 Dark theme keeps the same token names: black surfaces on a near-black canvas,
 `--accent` becomes `#ffc7d0` with ink text, the footer stays black. The supplied
@@ -60,12 +60,12 @@ text on it measured below comfortable contrast.
 
 | Component | Rules |
 |---|---|
-| Header | Sticky, 5rem, blurred white, red brand mark, Explore/My Library pills with a filled current state, theme toggle. Brand text hides below 42rem. |
+| Header | Sticky, 5rem, blurred white, red brand mark, Explore/My Library pills with a filled current state, interface-size control (− 100% +) and theme toggle. Wraps onto extra rows when the interface size stops the three groups fitting one line. Brand text hides below 42rem. |
 | Button | Pill, 1.02rem/**700**, min-height 3.4rem, 0.85/1.8rem padding. Solid red (primary), quiet (white with a strong border), danger (outline, danger text). `button-small` 2.6rem, 0.85rem/700 for image-level actions. |
 | Field | Label above control; pill inputs 1.05rem, 3.4rem tall; focus swaps to a 3px `--accent-soft` ring. |
 | Search bar | Four columns ≥60rem (query, magazine, issue, Search); two columns to 42rem; stacked below. Query field is white with the soft shadow. |
 | Card | First spread only, no title/magazine/issue caption. Spread-count badge and Save appear in a bottom gradient on hover/focus, always visible on touch. 16px radius, one shadow on hover. |
-| Gallery | CSS columns, `--card-min` 17rem; density compact 11rem, large 24rem. Cards never crop the image. |
+| Gallery | CSS columns driven by one `--card-size` width: 100–1500px from the size slider, default 275px. The column count is never capped, so a small size packs many cards per row and a large size drops to one. Gap scales with the card (`clamp(6px, 7% of size, 24px)`). Cards never crop the image. |
 | Collection card | 2×2 cover mosaic (1–4 images), name, item count, parent path. Empty collections show a placeholder. |
 | Saved item | Image, title, whole-story/single-spread label, actions (up, down, move/copy, remove). Missing sources become a dashed placeholder with Remove only. |
 | Dialog | Native `<dialog>`, 22px radius, backdrop blur, close button, actions bottom-right. |
@@ -99,11 +99,23 @@ divider, chevron), so they open without JavaScript and stay keyboard accessible.
   (2rem ≤80rem, 1rem ≤42rem). Header, main and footer share the same gutter, so
   navigation, content and footer text line up on one axis.
 - At `≤60rem` the search bar becomes two columns; at `≤42rem` it stacks, the
-  gallery becomes one column (two when density is compact), card overlays stay
-  visible, collection covers reduce to two columns, viewer arrows are hidden in
+  gallery still follows the size slider (cards nest at its width), the slider
+  shortens to 6.5rem, card overlays stay visible, collection covers reduce to two columns, viewer arrows are hidden in
   favour of swipe/keyboard, the panel hint is dropped and the chevron takes its
   place at the right edge.
-- Gallery density is a user preference stored in `localStorage` (`edl-density`).
+- **Interface size:** the header's − / + control raises `--ui-scale` from 1 to 2.5 in
+  0.25 steps (100%–250%). The root font size is `calc(16px * --ui-scale)`, and
+  every size is expressed in rem — type, paddings, control heights, radii, tag
+  chips and the gallery card width — so the whole interface grows in proportion
+  without switching layout mode. `--gutter`, the card-size default, the card gap
+  and the small-card container threshold were converted from px to rem for this.
+  Media queries keep resolving against the viewport, so large sizes reflow the
+  search bar through container queries on `main`, not breakpoints. The value is
+  stored in `localStorage` (`edl-ui-scale`) and applied by an inline head script
+  before first paint.
+- Gallery card size is a user preference stored in `localStorage`
+  (`edl-card-size`), set by the toolbar slider or its − / + buttons in 100px
+  steps and shown as pixels next to the slider.
 
 ## 7. Interaction rules
 

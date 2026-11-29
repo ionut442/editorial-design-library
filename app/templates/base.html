@@ -13,6 +13,11 @@
       var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
       document.documentElement.dataset.theme = stored || (dark ? "dark" : "light");
     })();
+    (function () {
+      var scale = null;
+      try { scale = Number(localStorage.getItem("edl-ui-scale")); } catch (error) {}
+      if (scale > 1) document.documentElement.style.setProperty("--ui-scale", String(scale));
+    })();
   </script>
   <link rel="stylesheet" href="/static/css/app.css">
 </head>
@@ -29,6 +34,11 @@
       <a href="/collections" {% if page in ("library", "collection") %}aria-current="page"{% endif %}>My Library</a>
     </nav>
     <div class="header-actions">
+      <div class="ui-zoom" role="group" aria-label="Interface size">
+        <button type="button" class="ui-zoom-step" data-ui-zoom="-1" aria-label="Smaller interface">−</button>
+        <span class="ui-zoom-value" data-ui-zoom-value aria-live="polite">100%</span>
+        <button type="button" class="ui-zoom-step" data-ui-zoom="1" aria-label="Larger interface">+</button>
+      </div>
       <button type="button" class="icon-button" data-theme-toggle aria-label="Switch colour theme">
         <span aria-hidden="true">◐</span>
       </button>
@@ -61,6 +71,7 @@
   {% endif %}
 
   <script type="module" src="/static/js/theme.js"></script>
+  <script type="module" src="/static/js/ui-scale.js"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>
