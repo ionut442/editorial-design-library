@@ -4,16 +4,16 @@ A private library of finished magazine stories for visual editorial inspiration.
 Stories arrive as final AVIF or JPEG spreads plus metadata through an ingestion
 API and are browsed in the web UI.
 
-**Current state:** the application is complete and runs locally against the six
-real issues in `magazines/` (93 stories, 298 spreads, 6,044 keywords). M0's host
-checks on Altare were deferred by the owner (hosting issue), so the build
-continued locally: library schema, content-addressed image storage, ingestion API
-and push/importer clients, ranked keyword search with synonyms and filters,
-Explore with infinite scroll and a card-size slider, story details with a
-full-screen viewer, Similar layouts, nested collections with move/copy/reorder
-and ZIP export, and verified backup/restore tools. Sign-in is disabled by default
-at the owner's request for this local phase; `AUTH_ENABLED=1` restores it. Host
-deployment is the remaining step; see `DEVELOPMENT_PLAN.md` and `PROGRESS.md`.
+**Current state:** the application is complete, runs locally, and is hosted:
+<https://editorial-design-library-tpru6hzm-daniel-mcleland.cloady.io> serves the
+whole library — 915 stories, 2,797 spreads, 549 MB of AVIF on a persistent 2 GB
+volume — behind password sign-in. Locally it runs against the processed issues in
+`magazines/`. The build covers: library schema, content-addressed image storage,
+ingestion API and push/importer clients, ranked keyword search with synonyms and
+filters, Explore with infinite scroll and a card-size slider, story details with a
+full-screen viewer, Similar layouts, nested collections with move/copy/reorder and
+ZIP export, and verified backup/restore tools. Sign-in is off by default for local
+work and on for the host; `AUTH_ENABLED=1` enables it.
 
 Planning documents:
 
@@ -25,7 +25,7 @@ Planning documents:
 | `DATA_SCHEMA.md` | Canonical input, identity rules, tables, storage, limits |
 | `API.md` | Ingestion API, browser API and push-client reference |
 | `DESIGN_SYSTEM.md` | Design tokens, components, layout and interaction rules |
-| `DEPLOY.md` | Altare hosting facts and the persistence checklist (deferred) |
+| `DEPLOY.md` | Cloady hosting facts, deployment files and the verified live state |
 | `AGENTS.md` | Working rules for development agents |
 
 ## Requirements
@@ -172,7 +172,8 @@ tests/               unit and integration tests
 
 ## Deployment
 
-Deployment target is GitHub → Altare App Hosting. Read `DEPLOY.md` before
-deploying: it lists the documented host behaviour, the required variables and the
-persistence checklist that is still unverified because hosting is currently
-unavailable.
+Deployment is GitHub → Cloady App Hosting: every push to `main` builds
+`Dockerfile` and restarts the service, and `docker-compose.yml` supplies the
+persistent volume and the variables. Read `DEPLOY.md` before deploying — it lists
+the required dashboard variables, the compose rules this app depends on, and what
+has actually been verified on the host.

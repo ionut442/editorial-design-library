@@ -818,3 +818,52 @@ container queries and rem root sizes independently. The full-screen viewer,
 dialogs and the collection save flow were not re-checked at large sizes. The
 sticky header taking up a large share of a phone viewport at 200%+ is a known
 trade-off, not fixed here.
+
+---
+
+## Hosted on Cloady — 29 November 2026
+
+The owner deployed the repository to Cloady (`cloady.com`, app
+`editorial-design-library`, workspace `daniel-mcleland`, region `eu1`) and asked
+for the library to be pushed there with images only. The app built and served, but
+it was empty, publicly readable, and had no persistent storage.
+
+### What was wrong
+
+| Symptom | Cause |
+|---|---|
+| Empty Explore page | A brand-new database; nothing had been imported |
+| No sign-in | The app had 0 environment variables, so `AUTH_ENABLED` was unset |
+| `Settings → Volumes: 0 — set at creation` | The app was created without a volume; Cloady fixes volumes at creation except for GitHub apps with a compose file |
+| Container refused to start after the compose file landed | `APP_ENV=production` needs `SESSION_SECRET`; the dashboard variables never reached the service through `env_file` |
+
+### What changed in the repository
+
+- `Dockerfile`: `python:3.13-slim`, `requirements.txt`, uvicorn on `0.0.0.0:3000`
+  with proxy headers (same command as `Procfile`).
+- `docker-compose.yml`: one service, public port 3000, the `library` volume at
+  `/data`, `DATA_DIR=/data`, `APP_ENV=production`, and each dashboard variable
+  passed as `"${NAME}"`.
+- `.dockerignore`: user data, magazines, `.venv`, tests and `.env*` stay out of the
+  image.
+- Commits: `4e78e7c` (container + volume), `76ec59b` (variables in `environment`).
+
+### Verification
+
+```text
+build      "cloady: building Dockerfile — railpack skipped", image pushed, deploy DEPLOYED
+volume     Settings → Volumes: library · 2 GB · /data · app (was 0 at creation)
+health     {"status":"ok","version":"0.2.0"}
+gate       / → 303 /login · /login 200 · /api/items 401 · /api/stories 401
+import     772 added, 161 unchanged, 0 failed; 915 stories, 2,797 spreads on the host
+disk       /data = 549 MB · 2,702 media files · 0 PDFs
+database   stories 915 · spreads 2,797 (identical to the local library)
+```
+
+The import ran through the ingestion API in three parallel workers, so some
+issues were uploaded twice; the server answered `unchanged` and stored them once.
+Re-running the importer is therefore safe.
+
+Not verified: signing in with the real password (the password belongs to the
+owner), image delivery through an authenticated session, the browser UI on the
+host, and backup/restore on the host. Nothing was screenshotted.

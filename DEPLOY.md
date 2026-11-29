@@ -1,116 +1,103 @@
-# Deployment — Altare App Hosting
+# Deployment — Cloady App Hosting
 
-**Status:** M0 host checks deferred. Altare hosting was unavailable on
-26 November 2026, so the owner asked for the application to be built and run
-locally first. Nothing below has been verified on the host; the checklist is
-retained for when hosting is restored. Local behaviour, including a server
-restart with the library intact, is recorded in `PROGRESS.md`.
+**Status:** live and verified on 29 November 2026.
 
-Sources read on 26 November 2026:
+```text
+app      editorial-design-library
+url      https://editorial-design-library-tpru6hzm-daniel-mcleland.cloady.io
+app id   app_daniel-mcleland_editorial-design-library
+region   eu1 · production · workspace daniel-mcleland
+source   github.com/ionut442/editorial-design-library, branch main, auto-deploy on push
+build    Dockerfile (Cloady: "building Dockerfile — railpack skipped")
+storage  volume "library", 2 GB, mounted at /data
+```
 
-- <https://docs.altare.gg/apps> (App Hosting)
-- <https://docs.altare.gg/platform/resources> (resources, backups, snapshots)
-- <https://altare.gg/en/help/apps/sqlite-in-production> (SQLite guidance)
-- <https://altare.gg/en/help/apps/host-web-app> (runtime/port model)
+The Altare attempt of 27 November 2026 is recorded in `PROGRESS.md`; that host
+never gave the app a public port, so the owner moved the app to Cloady.
 
-## What is verified about the host
+## Deployment files
 
-These are documented platform behaviours, not yet observed in this project:
-
-| Topic | Fact |
+| File | Why it exists |
 |---|---|
-| Deployment | App Hosting builds a GitHub repository on every push to the app's branch; Altare detects the runtime and framework, including FastAPI |
-| Python | 3.14, 3.13 (default), 3.12, 3.11 |
-| Start command | A `Procfile` `web:` entry overrides detection; this repo ships one |
-| Port | The app must listen on `0.0.0.0` and the value of `$PORT` |
-| Health check | Configurable path; a new version goes live once it answers within 90 s. Use `/health` |
-| Deploys | The new commit builds beside the running version; a failed build changes nothing; any earlier commit can be rolled back |
-| Variables | Up to 200 per app (32 KB total), stored encrypted; saving them redeploys |
-| Injected variables | `ALTARE`, `ALTARE_ENV`, `ALTARE_DEPLOY`, `ALTARE_GIT_REPO`, `ALTARE_GIT_BRANCH`, `ALTARE_GIT_COMMIT_SHA`, `ALTARE_URL`, `ALTARE_HEALTH_PATH`, `PORT` |
-| HTTPS | Every app gets `<name>.go.altare.global` with a certificate; up to 5 custom domains via CNAME |
-| Static caching | Edge-cached until the next deploy, except responses that set cookies or `no-store` |
-| Free pool | 6 GB memory, 150% CPU, 10 GB disk, 4 server slots; 3 snapshot slots shared per team |
-| Backups | Per-app backups (a copy of the app's files) and team-wide snapshots kept offsite |
-| Database | No built-in SQL server; SQLite on the app's disk is the documented choice for a single app |
+| `Dockerfile` | `python:3.13-slim`, installs `requirements.txt`, runs uvicorn on `0.0.0.0:3000` with proxy headers — the same command as `Procfile` |
+| `docker-compose.yml` | Declares the one service: public port 3000, the `library` volume at `/data`, `DATA_DIR=/data`, `APP_ENV=production`, and the app variables passed as `${…}` |
+| `.dockerignore` | Keeps `data/`, `magazines/`, `.venv`, `tests/` and `.env*` out of the image |
+| `Procfile` | Kept for hosts that read it; Cloady uses the Dockerfile |
 
-## What is NOT verified and blocks the M0 gate
+Cloady fixes an app's services and volumes when the app is created, with one
+exception: **a GitHub-built app re-reads its compose file on every deploy**. That
+is how the volume was attached to the already-created app — the first deploy
+after `docker-compose.yml` landed replaced the service definition and created
+`library` (2 GB, `/data`). `Settings → Volumes` showed `0 — set at creation`
+before it and `library 2 GB /data · app` after.
 
-1. **Whether the app's own filesystem survives a GitHub-triggered redeploy.**
-   Docker Apps have an explicit "Data folder", but App Hosting does not document
-   one. Altare's help pages about updating an app imply the app folder persists
-   and only code files are replaced, while a deploy from GitHub may replace the
-   whole directory.
-2. Whether the request body limit and proxy timeout allow the intended uploads.
-3. Whether a directory outside the deployed code root is writable and persistent.
+## Variables
 
-Until (1) and (3) are answered, `DATA_DIR` must not hold real content. The app logs
-a warning and shows a banner when `DATA_DIR` is inside the code root, so the check
-cannot be missed.
+Set in the dashboard under Settings → Environment (imported from the local,
+git-ignored `.env.production`; values never enter the repository or chat):
 
-## Owner actions to complete M0
+| Variable | Purpose |
+|---|---|
+| `AUTH_ENABLED=1` | Turns on sign-in for pages, images and the browser API |
+| `APP_PASSWORD_HASH` | scrypt hash from `python -m app.auth hash` |
+| `SESSION_SECRET` | Session signing key; production refuses to boot without it |
+| `INGEST_TOKEN` | Bearer token for `tools/push.py` / `tools/import_magazines.py` |
+| `SECURE_COOKIES=1` | Cookies only over HTTPS |
 
-1. In the Altare console, create an app from `ionut442/editorial-design-library`,
-   branch `main`. Runtime: Python 3.13 (default). Build: none. Start command: the
-   `Procfile` entry (`uvicorn app.main:app --host 0.0.0.0 --port $PORT
-   --proxy-headers --forwarded-allow-ips="*"`).
-2. Set variables:
+`DATA_DIR`, `APP_ENV` and `SECURE_COOKIES` are also set in the compose file, so a
+deploy cannot silently fall back to development defaults.
 
-   | Variable | Value |
-   |---|---|
-   | `AUTH_ENABLED` | `1` — **required on the host**; the local build defaults to off |
-   | `APP_PASSWORD_HASH` | output of `python -m app.auth hash` |
-   | `INGEST_TOKEN` | long random value; required when `AUTH_ENABLED=1` |
-   | `SESSION_SECRET` | long random value (`python -c "import secrets;print(secrets.token_urlsafe(48))"`) |
-   | `APP_ENV` | `production` |
-   | `SECURE_COOKIES` | `1` |
-   | `ENABLE_DIAGNOSTICS` | `1` (turn off after the gate) |
-   | `DATA_DIR` | absolute path outside the deployed directory, e.g. `/home/<user>/edl-data` — confirm in step 4 |
+### The one gotcha worth remembering
 
-   Do not publish with `AUTH_ENABLED` unset: pages, images and the browser API
-   would be open, and ingestion would be limited to loopback only.
+Compose's `env_file: [".env"]` did **not** deliver the dashboard variables: the
+container booted without `SESSION_SECRET` and died with
+`ConfigError: SESSION_SECRET must be set outside local development`. Listing each
+variable in the service's `environment:` as `"${NAME}"` — the mechanism Cloady's
+own templates use — fixed it. Any new variable the app reads must be added there.
 
-3. Set the health check path to `/health`.
-4. Run the M0 verification checklist below.
-5. Record the actual values, limits and results in this file, then stop for owner
-   approval.
+## Importing the library
 
-## M0 verification checklist
+The database and images are user content and stay out of Git; the host receives
+them through the ingestion API, which accepts only AVIF/JPEG spreads:
 
-Sign in at `https://<app>.go.altare.global`, then on the persistence-check page:
+```bash
+set -a; . ./.env.production; set +a
+.venv/Scripts/python tools/import_magazines.py \
+  --url https://editorial-design-library-tpru6hzm-daniel-mcleland.cloady.io \
+  --token "$INGEST_TOKEN"
+```
 
-| # | Action | Expected |
-|---|---|---|
-| 1 | Note the data directory and confirm it is **not** inside the code root | No storage warning banner |
-| 2 | "Write record" | A 16-hex-character token and timestamp appear |
-| 3 | Upload a real 1200 px AVIF spread | The image renders and its SHA-256 is shown |
-| 4 | Restart the app (console restart) | The token and SHA-256 are unchanged; the banner shows the same data directory |
-| 5 | Re-upload `tests/fixtures/sample-spread.avif` and compare | Page checksum equals `sha256sum` of the local file |
-| 6 | Trigger a redeploy (push an empty commit, or deploy the same commit again) | Token and SHA-256 are still unchanged; `ALTARE_GIT_COMMIT_SHA` updates |
-| 7 | Sign out, reload `/` | Redirected to `/login`; `GET /_diag/files/1` without a session returns 401 |
-| 8 | Take a backup, download it outside the app | The archive contains `library.sqlite3` and the uploaded image |
-| 9 | Record disk free space from the page | Enough for the planned library; note the number |
+Re-running is safe: ids are `<issue-folder>_story_<n>`, so a repeat upload updates
+the same stories instead of duplicating them.
 
-Report the results in `PROGRESS.md` and stop. If steps 2–6 do not survive, the
-gate fails: propose a verified alternative (for example a persistent volume path
-if Altare documents one, or moving images to U3 while keeping SQLite on a
-verified path) before writing any ingestion code.
+## Verified on the host (29 November 2026)
+
+| Check | Expected | Actual | Result |
+|---|---|---|---|
+| Health | 200 JSON | `{"status":"ok","version":"0.2.0"}` | PASS |
+| Sign-in gate | Redirect | `/` → 303 `/login`; `/login` 200 | PASS |
+| Browser API without session | 401 | 401 | PASS |
+| Ingestion without token | 401 | 401 | PASS |
+| Scripts/JS shipped | Newest build | Page HTML carries `edl-ui-scale` from `c737894` | PASS |
+| Import | 915 stories, 2,797 spreads | 915 stories, 2,797 spreads, 0 failed | PASS |
+| Images on disk | 2,702 AVIF | 2,702 files, `du -sh /data` = 549 MB | PASS |
+| PDFs on disk | None | `find /data -name '*.pdf'` = 0 | PASS |
+| Image delivery | `private, no-store` | Not exercised through a browser session | NOT VERIFIED |
+| Sign-in with the real password | Session granted | Not exercised (password is the owner's) | NOT VERIFIED |
+| Backup / restore on the host | Archive round-trips | Not run on the host | NOT VERIFIED |
+
+Host facts observed in the container (`Terminal` on the service): the app runs as
+root from `/app`, the database is `/data/library.sqlite3` with `media/`
+beside it, and the counters match the local library exactly.
 
 ## Operating notes
 
-- The start command trusts `X-Forwarded-*` headers from the platform proxy
-  (`--proxy-headers --forwarded-allow-ips="*"`). The app is single-instance.
-- With `AUTH_ENABLED=1`, images are served only through the authenticated route
-  with `Cache-Control: private, no-store`, so the edge cache never holds them.
-  The passwordless local mode must not be exposed publicly.
-- SQLite runs in WAL mode with a 5 s busy timeout. The `-wal` and `-shm` files
-  are part of the database and must be included in backups.
-- Health check: `GET /health` returns `{"status": "ok"}`; it returns 503 when the
-  database cannot be read.
-- After M0 approval, set `ENABLE_DIAGNOSTICS=0` and delete this section's
-  diagnostic endpoints in M1.
-
-## Open questions for the owner
-
-1. Which Altare team, region and app size should the library use?
-2. Where should persistent data live once step 4 establishes the writable path?
-3. Where should off-volume backups be stored, and with what retention?
+- Free-tier workspace: 0.5 vCPU, 1 GB RAM, 5 GB SSD, 10 GB outbound per month.
+  549 MB of AVIF and a 2 GB volume fit; a month of heavy browsing could approach
+  the traffic allowance.
+- Every push to `main` rebuilds and restarts; the volume keeps the library.
+- SQLite runs in WAL mode with a 5 s busy timeout. The `-wal` and `-shm` files are
+  part of the database and belong in any backup.
+- `GET /health` returns 503 when the database cannot be read.
+- Cloady can snapshot volumes (`Settings → Backups`); the app's own
+  `tools/backup.py` remains the way to take a portable archive.
