@@ -11,6 +11,10 @@ services:
       DATA_DIR: /data
       APP_ENV: production
       SECURE_COOKIES: "1"
+      AUTH_ENABLED: "${AUTH_ENABLED}"
+      SESSION_SECRET: "${SESSION_SECRET}"
+      INGEST_TOKEN: "${INGEST_TOKEN}"
+      APP_PASSWORD_HASH: "${APP_PASSWORD_HASH}"
     deploy:
       resources:
         reservations:
