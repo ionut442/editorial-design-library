@@ -11,7 +11,7 @@ services:
       DATA_DIR: /data
       APP_ENV: production
       SECURE_COOKIES: "1"
-      AUTH_ENABLED: "${AUTH_ENABLED}"
+      AUTH_ENABLED: "0"  # sign-in disabled at owner's request; set to "${AUTH_ENABLED}" to re-enable
       SESSION_SECRET: "${SESSION_SECRET}"
       INGEST_TOKEN: "${INGEST_TOKEN}"
       APP_PASSWORD_HASH: "${APP_PASSWORD_HASH}"
