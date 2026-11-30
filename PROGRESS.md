@@ -867,3 +867,27 @@ Re-running the importer is therefore safe.
 Not verified: signing in with the real password (the password belongs to the
 owner), image delivery through an authenticated session, the browser UI on the
 host, and backup/restore on the host. Nothing was screenshotted.
+
+## Sign-in removed — 30 November 2026
+
+At the owner's request the hosted library no longer has a password gate.
+
+- `docker-compose.yml`: `AUTH_ENABLED` hard-coded to `"0"`; the Cloady dashboard
+  variable `AUTH_ENABLED` was also set to `0` (the dashboard value is what the
+  container receives, so both are needed for clarity).
+- Deployment `b68a9ff` rebuilt and replaced the container; the earlier
+  `AUTH_ENABLED=0` change only took effect on a new deploy, not a restart.
+
+### Verification
+
+```text
+health     {"status":"ok","version":"0.2.0"}
+root       / → 200 (gallery renders, 40 /files/ image tags, "sign-in disabled")
+login      /login → 303 /
+api        /api/items → 200 (was 401)
+image      /files/wired-usa_2024-07-08_story_06/spread_01 → 200 · image/avif
+```
+
+The library content is unchanged: 915 stories, 2,797 spreads, images only.
+Authentication can be restored by setting `AUTH_ENABLED` back to `1` in the
+compose file and dashboard and redeploying.
