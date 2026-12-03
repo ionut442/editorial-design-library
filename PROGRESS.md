@@ -891,3 +891,122 @@ image      /files/wired-usa_2024-07-08_story_06/spread_01 → 200 · image/avif
 The library content is unchanged: 915 stories, 2,797 spreads, images only.
 Authentication can be restored by setting `AUTH_ENABLED` back to `1` in the
 compose file and dashboard and redeploying.
+
+## NEW magazine batch imported locally — 2 December 2026
+
+Owner supplied 134 issue folders under `magazines/NEW/`; asked for them to be
+moved into the library and added to the local database and app only (no deploy).
+
+### What was done
+
+- Prechecked every folder with the importer's own `canonical()`: 1,591 stories,
+  5,525 spreads, no `spread_pages`/image mismatch, no duplicate derived ids, no
+  id or issue-name collision with the 61 existing issues.
+- `nyt-magazine_2026-10-25` and `texas-monthly_2026-09` are empty folders and were
+  left in `magazines/NEW/`; nothing was deleted.
+- Moved the 132 populated issues to `magazines/` (no copy, source folders intact).
+- Snapshotted the database to `backups/library-before-new.sqlite3` before writing.
+- Imported through the live API with `tools/import_magazines.py`. The import was
+  interrupted once by a runner restart at roughly 2,335 stories; it was resumed by
+  uploading only ids missing from the database (159 stories, all reported
+  `unchanged` on the re-send, so no duplicate writes).
+
+### Verification
+
+```text
+live stories        2506  (915 before + 1591 new)
+live spreads        8322
+tombstoned stories  0
+magazines           54      issues 192
+per-issue check     every issue folder's story ids present in the db — none missing
+api /api/items      total 2506
+api ?q=texas monthly ranked, score 2.5 top hit
+/files/<new story>/spread_01   200 · image/avif (269,463 / 277,754 bytes)
+/item/texas-monthly_2024-01_story_01   200
+```
+
+Not verified: no browser pass over the new magazines, no per-issue visual review,
+and no hosted deployment — this change is local only, as requested.
+
+## Stable explore order — 2 December 2026
+
+Owner reported the gallery reshuffling on every refresh and on Back; only the
+Shuffle button should change the order.
+
+### What was done
+
+- `app/routes/pages.py` (`explore`): seed precedence is now URL `seed` →
+  `edl_explore_seed` cookie → a new random seed. The cookie is written whenever
+  the resolved seed differs, so a reload or Back reuses the same ranking.
+- `app/routes/pages.py` (`story_page`): similar layouts use a fixed per-story
+  seed (`similar:<story_id>`) instead of a random one per load.
+- `app/static/js/explore.js`: the initial seed is written into the URL with
+  `replaceState`, and every seed change (search, filters, Shuffle) updates the
+  cookie so a later visit to `/` keeps the same order.
+- Added two integration tests: reload reuses the seed; an explicit `?seed=`
+  is adopted and then reused.
+
+### Verification
+
+```text
+pytest tests/integration/test_browse_api.py     9 passed
+load / then /           data-seed b938c05df3cf0542 both times, card order identical
+/?seed=chosen then /    data-seed "chosen" both times, order identical
+different seed          card order differs (shuffle still re-ranks)
+cookie                  edl_explore_seed=chosen after the explicit seed request
+/item/<id> twice        data-seed similar:<id> both times
+```
+
+Not verified: no real-browser click-through of the Shuffle button or of browser
+Back/forward (cookie jar and HTTP responses checked instead); the JS cookie and
+`replaceState` path has not been exercised in a browser.
+
+## Nodaroo free container — 3 December 2026
+
+Owner asked to upload the whole app and the whole library to the container already
+running at `free.nodaroo.com`.
+
+### Host facts
+
+```text
+panel      panel.nodaroo.com (Pterodactyl), server "design-library"
+uuid       66c51459-76b6-4a5d-ba9b-e1895684d635
+runtime    Python 3.12 egg, /home/container, 6 GiB RAM, 200% CPU, 50 GiB disk
+public     http://us5.nodaroo.fun:25886  (plain HTTP, no TLS, no reverse proxy)
+start.py   APP_ENV=development, DATA_DIR=/home/container/data, INGEST_TOKEN,
+           uvicorn app.main:app on 0.0.0.0:25886 with 4 workers
+```
+
+### What was done
+
+- Confirmed the code on the host was `HEAD` of the public repository (every file
+  under `app/static` matched `git show HEAD:` byte for byte), then applied the
+  uncommitted stable-explore-order change to `app/routes/pages.py` and
+  `app/static/js/explore.js` through the panel file API and restarted.
+- Written `start.py` for the egg (environment defaults plus the ingestion token);
+  the token is only on the host, never in the repository.
+- Imported the library with `tools/import_magazines.py` through the ingestion API
+  (`http://us5.nodaroo.fun:25886`, bearer token): 2,506 stories uploaded.
+
+### Verification
+
+```text
+GET /health                              200 {"status":"ok","version":"0.2.0"}
+GET /                                    200, "2506 stories · 8322 spreads"
+GET /api/items (paged, limit 200)        2506 stories, spread counts sum to 8,322
+GET /files/<4 samples>/spread_01         200 image/avif (215,084 / 174,248 / 103,805 / 175,459 B)
+GET /item/british-gq_2025-10_story_01    200 (29,779 B)
+GET / (first load)                       sets edl_explore_seed
+panel disk                               1.83 GiB of 50 GiB
+```
+
+Local database for comparison: 2,506 live stories, 8,322 spreads, 0 collections,
+so there was no saved-collection state to migrate.
+
+Not verified: no sign-in (`AUTH_ENABLED` is off, the container is open over plain
+HTTP), no backup/restore or traffic test on the host, no long-running stability
+check, and no browser pass beyond loading Explore.
+
+Open items: a stray `probe.txt` (5 bytes) sits in `/home/container` from the file
+API check; the host runs in development mode, so its session secret is ephemeral
+and CSRF tokens reset on restart.

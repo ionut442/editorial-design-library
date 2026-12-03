@@ -20,6 +20,8 @@ router = APIRouter()
 
 PAGE_SIZE = 40
 SIMILAR_SIZE = 12
+EXPLORE_SEED_COOKIE = "edl_explore_seed"
+SEED_COOKIE_MAX_AGE = 60 * 60 * 24 * 365
 
 templates = Jinja2Templates(directory=str(APP_ROOT / "templates"))
 
@@ -164,7 +166,13 @@ def explore(
     if redirect is not None:
         return redirect
 
-    seed = seed or secrets.token_hex(8)
+    # Keep the browse order stable across refreshes and Back: reuse the stored
+    # seed unless the URL or the Shuffle button supplies a new one.
+    seed = (
+        seed
+        or request.cookies.get(EXPLORE_SEED_COOKIE, "")
+        or secrets.token_hex(8)
+    )
     with db.open_db(_settings(request).database_path) as connection:
         ranked, total = search.search_library(
             connection,
@@ -180,7 +188,7 @@ def explore(
         collections = collection_repo.list_with_metadata(connection)
         stats = story_repo.library_stats(connection)
 
-    return _page_response(
+    response = _page_response(
         request,
         "explore.html",
         _shell(
@@ -198,6 +206,15 @@ def explore(
             page_size=PAGE_SIZE,
         ),
     )
+    if request.cookies.get(EXPLORE_SEED_COOKIE) != seed:
+        response.set_cookie(
+            EXPLORE_SEED_COOKIE,
+            seed,
+            max_age=SEED_COOKIE_MAX_AGE,
+            path="/",
+            samesite="lax",
+        )
+    return response
 
 
 @router.get("/item/{story_id}", response_class=HTMLResponse)
@@ -206,7 +223,8 @@ def story_page(request: Request, story_id: str):
     if redirect is not None:
         return redirect
 
-    seed = secrets.token_hex(8)
+    # Similar layouts have no Shuffle control, so keep their order fixed per story.
+    seed = f"similar:{story_id}"
     with db.open_db(_settings(request).database_path) as connection:
         story = story_repo.get_story(connection, story_id)
         if story is None:

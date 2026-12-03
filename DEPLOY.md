@@ -101,3 +101,29 @@ beside it, and the counters match the local library exactly.
 - `GET /health` returns 503 when the database cannot be read.
 - Cloady can snapshot volumes (`Settings → Backups`); the app's own
   `tools/backup.py` remains the way to take a portable archive.
+
+## Second host — Nodaroo free container (3 December 2026)
+
+```text
+panel    panel.nodaroo.com (Pterodactyl), server "design-library"
+uuid     66c51459-76b6-4a5d-ba9b-e1895684d635
+url      http://us5.nodaroo.fun:25886  (plain HTTP; the panel exposes one TCP port)
+runtime  Python 3.12 egg, /home/container, 6 GiB RAM, 200% CPU, 50 GiB disk
+start    start.py sets APP_ENV=development, DATA_DIR=/home/container/data and
+         INGEST_TOKEN, then runs uvicorn on 0.0.0.0:25886 with 4 workers
+```
+
+The egg has no shell and no Docker Compose; files arrive through the panel file
+manager or API, and the library arrives through the ingestion API exactly as on
+Cloady:
+
+```bash
+EDL_INGEST_TOKEN="<token from start.py>" .venv/Scripts/python tools/import_magazines.py \
+  --url http://us5.nodaroo.fun:25886
+```
+
+Re-running is safe (ids are stable); a second importer walking the folder list in
+reverse halves the wall time, because each story POST costs about 2.5 s. The
+container has no TLS, so `SECURE_COOKIES` must stay off and sign-in is currently
+disabled (`AUTH_ENABLED` unset) — enabling it later means adding
+`SESSION_SECRET`/`APP_PASSWORD_HASH` to `start.py`.

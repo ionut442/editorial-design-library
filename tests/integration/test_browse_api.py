@@ -128,3 +128,27 @@ def test_browse_api_requires_a_session(client):
     assert client.get("/api/items").status_code == 401
     assert client.get("/api/magazines").status_code == 401
     assert client.get("/api/collections").status_code == 401
+
+
+def _gallery_seed(page) -> str:
+    match = re.search(r'data-seed="([^"]+)"', page.text)
+    assert match, "explore page is missing its seed"
+    return match.group(1)
+
+
+def test_explore_reuses_the_seed_when_the_page_is_reloaded(client, tmp_path):
+    seed_library(client, tmp_path, [{"keywords": WARM} for _ in range(4)])
+    sign_in(client)
+
+    first = _gallery_seed(client.get("/"))
+    second = _gallery_seed(client.get("/"))
+
+    assert first == second
+
+
+def test_explore_adopts_an_explicit_seed_and_keeps_it(client, tmp_path):
+    seed_library(client, tmp_path, [{"keywords": WARM} for _ in range(4)])
+    sign_in(client)
+
+    assert _gallery_seed(client.get("/?seed=chosen")) == "chosen"
+    assert _gallery_seed(client.get("/")) == "chosen"

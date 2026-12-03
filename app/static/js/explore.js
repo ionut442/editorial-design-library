@@ -2,6 +2,8 @@ import "./save-dialog.js";
 import { Gallery, observeSentinel, randomSeed } from "./gallery.js";
 
 const galleryElement = document.querySelector("[data-gallery]");
+const SEED_COOKIE = "edl_explore_seed";
+const SEED_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 
 if (galleryElement) {
   const form = document.querySelector("[data-search-form]");
@@ -43,6 +45,16 @@ if (galleryElement) {
     if (seed) params.set("seed", seed);
     const query = params.toString();
     history.replaceState({ ...next, seed }, "", query ? `/?${query}` : "/");
+    rememberSeed(seed);
+  }
+
+  function rememberSeed(seed) {
+    if (!seed) return;
+    try {
+      document.cookie = `${SEED_COOKIE}=${encodeURIComponent(seed)}; path=/; max-age=${SEED_COOKIE_MAX_AGE}; samesite=lax`;
+    } catch (error) {
+      /* ignore unavailable cookies */
+    }
   }
 
   function updateSummary(total, query) {
@@ -112,6 +124,11 @@ if (galleryElement) {
   shuffleButton?.addEventListener("click", () => {
     apply(state(), { seed: randomSeed() });
   });
+
+  /* Put the server-chosen seed in the URL so a reload reuses it. */
+  if (!new URLSearchParams(window.location.search).get("seed")) {
+    syncUrl(state(), gallery.seed);
+  }
 
   const CARD_SIZE_KEY = "edl-card-size";
   const CARD_SIZE_MIN = 100;
